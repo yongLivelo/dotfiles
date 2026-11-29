@@ -34,7 +34,7 @@ sudo pacman -S ttf-jetbrains-mono ttf-jetbrains-mono-nerd noto-fonts noto-fonts-
   mpv ffmpeg imagemagick easyeffects kdenlive audacity obs-studio haruna cava rnote \
   handbrake handbrake-cli \
   imv gwenview zathura zathura-pdf-mupdf okular wl-clipboard wl-clip-persist satty grim slurp\
-  firefox firefoxpwa telegram-desktop discord libreoffice-still godot
+  firefox firefoxpwa telegram-desktop discord libreoffice-fresh godot
 ```
 
 ### Docker
