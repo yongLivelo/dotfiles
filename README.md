@@ -113,7 +113,7 @@ git clone https://github.com/tmux-plugins/tpm ~/.tmux/plugins/tpm
 
 1. Run `opencode auth login`.
 2. `agy` is configured in `.gemini/antigravity-cli/` with Vim mode (`editorMode: "vim"`, `vimInsertFirst: true`) and `ctrl+e` bound to `edit.open_editor`.
-3. In Neovim, `<leader>a` (`:AIToggle`, `:AISend`, `:AISwitch`, `:AIInline`, `:AICommand`) integrates `agy`, `claude`, and `opencode` with a dedicated prompt buffer, `/command`/`@file` completion, and lualine status.
+3. For in-editor queries, Neovim uses `nickjvandyke/opencode.nvim` (keymaps `<C-o>`, `<C-x>`, `go`, `goo`).
 
 ### Yazi
 
