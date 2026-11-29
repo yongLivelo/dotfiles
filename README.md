@@ -105,7 +105,7 @@ git clone https://github.com/tmux-plugins/tpm ~/.tmux/plugins/tpm
 
 ### GUI-launched terminals
 
-`.config/environment.d/terminal.conf` sets `TERMINAL=kitty` explicitly so Noctalia opens `.desktop` entries with `Terminal=true` (e.g. the system Neovim entry) in kitty without relying on auto-detection. Log out and back in after changing it. The yazi file picker likewise uses `$TERMINAL` (falling back to kitty) via `.config/xdg-desktop-portal-termfilechooser/config`.
+`.config/environment.d/terminal.conf` sets `TERMINAL=kitty` explicitly so Noctalia opens `.desktop` entries with `Terminal=true` (e.g. the system Neovim entry) in kitty without relying on auto-detection. Log out and back in after changing it. The yazi file picker likewise uses `$TERMINAL` (falling back to kitty) via `.config/xdg-desktop-portal-termfilechooser/config`. `.local/share/applications/cava.desktop` and `peaclock.desktop` launch those terminal apps in Kitty.
 
 ## 5. App Setup
 

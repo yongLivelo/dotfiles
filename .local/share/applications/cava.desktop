@@ -1,0 +1,5 @@
+[Desktop Entry]
+Name=Cava
+Exec=kitty cava %F
+Terminal=false
+Type=Application
