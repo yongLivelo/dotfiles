@@ -1,0 +1,42 @@
+theme:
+  mode: dark
+  custom:
+    # Background & surfaces
+    bg: "#1a1b26"
+    surface: "#24283b"
+    selection: "#283457"
+    border: "#414868"
+    # Text
+    fg: "#c0caf5"
+    muted: "#565f89"
+    # Accents & statuses
+    accent: "#7aa2f7"
+    primary: "#7aa2f7"
+    secondary: "#bb9af7"
+    info: "#7dcfff"
+    success: "#9ece6a"
+    warning: "#e0af68"
+    error: "#f7768e"
+
+sidebar:
+  agent_icons:
+    claude:
+      icon: "CC"
+      color: "#ff9e64"
+    opencode:
+      icon: "OC"
+      color: "#7dcfff"
+    codex:
+      icon: "CX"
+      color: "#9ece6a"
+    gemini:
+      icon: "G"
+      color: "#7aa2f7"
+  templates:
+    compact: "{status_icon} #[fg=#7aa2f7,bold]{primary}#[default] {pane_suffix} {fill} #[fg=#565f89]{elapsed}#[default]"
+    tiles:
+      - "#[fg=#7aa2f7,bold]{primary}#[default] {pane_suffix} {fill} #[fg=#565f89]{elapsed}#[default]"
+      - "#[fg=#a9b1d6]{secondary}#[default] {fill} #[fg=#9ece6a]{git_stats}#[default]"
+nerdfont: true
+
+agent: opencode

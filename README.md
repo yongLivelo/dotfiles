@@ -62,8 +62,8 @@ yay -S google-chrome sesh-bin python-pywalfox claude-code antigravity-cli zoom x
 # oh-my-posh (theme in ~/.config/fish/theme.json)
 curl -s https://ohmyposh.dev/install.sh | bash -s
 
-# herdr
-curl -fsSL https://herdr.dev/install.sh | sh
+# workmux
+curl -fsSL https://raw.githubusercontent.com/raine/workmux/main/scripts/install.sh | bash
 ```
 
 ## 3. Dotfiles (stow)
@@ -203,7 +203,7 @@ source .venv/bin/activate.fish
 1. Install OS defaults, timezone & NTP (§1).
 2. Install packages via `pacman` and `yay` (§2).
 3. Stow dotfiles: `cd ~/dotfiles && stow --no-folding .` (§3).
-4. Run standalone installers (oh-my-posh, herdr) & set `chsh -s /usr/bin/fish` (§2, §4).
+4. Run standalone installers (oh-my-posh, workmux) & set `chsh -s /usr/bin/fish` (§2, §4).
 5. Clone TPM and press `C-a I` in tmux (§4).
 6. Log in to Firefox sync.
 7. Configure OpenCode credentials (§5).

@@ -37,11 +37,14 @@ stow --no-folding --delete .  # remove symlinks
 | `.config/*-mimeapps.list`                     | Default applications (`niri-mimeapps.list`: imv for images, zathura for PDF, mpv for video; `kde-mimeapps.list`: Gwenview for images, Okular for PDF, Haruna for video)                                                                                                                      |
 | `.local/bin/`                                 | Scripts: `godot-nvim` (Godot external editor), `to_resolve` (re-encode to ProRes/PCM for Resolve), `trash-undo` / `trash-redo` (restore or re-trash the last deleted batch), `sesh-term` (sesh picker; `--popup` draws it via `fzf-tmux`), `vscode-task-gen` (generates `.vscode/tasks.json`) |
 | `.local/share/applications/`                  | Launchers (`com.blackmagicdesign.resolve.desktop`, `nvim.desktop`, `cava.desktop`, `peaclock.desktop`); the terminal ones run in Kitty                                                                                                                                                      |
-| `.tmux.conf`                                  | Tmux (tpm plugins)                                                                                                                                                                                                                                                                            |
+| `.config/tmux/`                               | Tmux helper scripts for the workmux popup menu                                                                                                                                                                                                                                               |
+| `.config/workmux/`                            | Workmux config (theme, agent defaults)                                                                                                                                                                                                                                                        |
+| `.tmux.conf`                                  | Tmux (tpm plugins, workmux bindings/menu)                                                                                                                                                                                                                                                     |
 
 ## Notable non-defaults
 
 - Tmux prefix is `C-a` (not `C-b`); press `C-a C-a` to open the sesh+fzf session picker
+- In tmux, `prefix+w` opens the workmux menu (add/open/remove/close/dashboard/sidebar); `C-s` opens the workmux dashboard and `C-t` toggles the workmux sidebar
 - Outside tmux, Ctrl-A in fish also opens the sesh picker
 - In fish vi modes, `Ctrl-Y` runs `y` (yazi, auto-cd on exit) and `Ctrl-Z` runs zoxide's interactive `cdi` picker; both repaint the oh-my-posh prompt afterwards
 - Sesh sessions are defined in `.config/sesh/sesh.toml`; window layouts are fish scripts in `.config/sesh/scripts/*.fish`
