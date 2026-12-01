@@ -101,7 +101,7 @@ Install plugins (`C-a I` after cloning):
 git clone https://github.com/tmux-plugins/tpm ~/.tmux/plugins/tpm
 ```
 
-`extended-keys on` is set so modified keys (e.g. `Ctrl-Shift-C`) reach Neovim intact; in Neovim `Ctrl-C` (normal mode) quits, `Ctrl-Alt-C` quits without saving, and `Ctrl-Shift-C` saves and quits.
+`extended-keys on` is set so modified keys (e.g. `Ctrl-Shift-C`) reach Neovim intact; in tmux `C-a E` opens pane scrollback in Neovim and `C-a A` opens an AI CLI popup in the current directory. In Neovim `Ctrl-C` (normal mode) quits, `Ctrl-Alt-C` quits without saving, `Ctrl-Shift-C` saves and quits, and `<leader>ay` (normal/visual) yanks `@relative/path#Lstart-Lend` to the system clipboard.
 
 ### GUI-launched terminals
 
