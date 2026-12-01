@@ -12,5 +12,5 @@ else
     tmux send-keys 'nvim -c "lua require[[persistence]].load()"' C-m
 end
 tmux select-pane -t 2
-tmux send-keys opencode C-m
+tmux send-keys "opencode -c" C-m
 tmux select-window -t ":editor"
