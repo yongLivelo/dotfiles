@@ -1,4 +1,4 @@
-# asdSetup
+# Setup
 
 Machine rebuild guide for EndeavourOS.
 
