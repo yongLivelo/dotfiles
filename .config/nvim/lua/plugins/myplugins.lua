@@ -317,28 +317,55 @@ return {
     "sindrets/diffview.nvim",
     cmd = { "DiffviewOpen", "DiffviewFileHistory", "DiffviewClose", "DiffviewToggleFiles" },
     keys = {
-      { "<leader>gH", "<cmd>DiffviewFileHistory %<cr>", desc = "File History (Diffview)" },
+      {
+        "<leader>gH",
+        function()
+          vim.g._diffview_prev_tab = vim.api.nvim_get_current_tabpage()
+          vim.cmd("DiffviewFileHistory %")
+        end,
+        desc = "File History (Diffview)",
+      },
       {
         "<leader>gv",
         function()
+          vim.g._diffview_prev_tab = vim.api.nvim_get_current_tabpage()
           vim.cmd("DiffviewOpen")
           vim.cmd("DiffviewToggleFiles")
         end,
         desc = "Open Diffview (Hidden Panel)",
       },
     },
-    opts = {
-      keymaps = {
-        view = {
-          { "n", "q", "<cmd>DiffviewClose<cr>", { desc = "Close Diffview" } },
+    opts = function()
+      local function close_and_restore()
+        vim.cmd("DiffviewClose")
+        local prev = vim.g._diffview_prev_tab
+        if prev and vim.api.nvim_tabpage_is_valid(prev) then
+          vim.api.nvim_set_current_tabpage(prev)
+        end
+        vim.g._diffview_prev_tab = nil
+      end
+
+      return {
+        hooks = {
+          -- Automatically close Diffview and return to your previous tab when all changes are committed/pushed
+          view_post_layout = function(view)
+            if view.files and view.files:len() == 0 then
+              vim.schedule(close_and_restore)
+            end
+          end,
         },
-        file_panel = {
-          { "n", "q", "<cmd>DiffviewClose<cr>", { desc = "Close Diffview" } },
+        keymaps = {
+          view = {
+            { "n", "q", close_and_restore, { desc = "Close Diffview & Return" } },
+          },
+          file_panel = {
+            { "n", "q", close_and_restore, { desc = "Close Diffview & Return" } },
+          },
+          file_history_panel = {
+            { "n", "q", close_and_restore, { desc = "Close Diffview & Return" } },
+          },
         },
-        file_history_panel = {
-          { "n", "q", "<cmd>DiffviewClose<cr>", { desc = "Close Diffview" } },
-        },
-      },
-    },
+      }
+    end,
   },
 }
