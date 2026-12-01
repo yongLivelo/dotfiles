@@ -65,6 +65,49 @@ return {
           files = { hidden = true },
           grep = { hidden = true },
           explore = { hidden = true },
+          git_status = {
+            confirm = function(picker, item)
+              if not item then
+                return
+              end
+
+              local ok, lib = pcall(require, "diffview.lib")
+              local view = ok and lib.get_current_view() or nil
+
+              if view and view.set_file then
+                picker:close()
+
+                local raw_path = item.cwd and item.file and (item.cwd .. "/" .. item.file)
+                  or Snacks.picker.util.path(item)
+                local target = vim.uv.fs_realpath(raw_path) or vim.fn.fnamemodify(raw_path, ":p")
+
+                -- Traverse all file entries across working, staged, and conflicting sections
+                local found
+                if view.files and view.files.iter then
+                  for _, file in view.files:iter() do
+                    local fpath = vim.uv.fs_realpath(file.absolute_path) or vim.fn.fnamemodify(file.absolute_path, ":p")
+                    if fpath == target then
+                      found = file
+                      break
+                    end
+                  end
+                end
+
+                if found then
+                  if view.panel and view.panel.set_cur_file then
+                    view.panel:set_cur_file(found)
+                  end
+                  view:set_file(found, true)
+                else
+                  vim.notify("File not found in current Diffview", vim.log.levels.WARN)
+                end
+                return
+              end
+
+              -- Default behavior outside Diffview: open the file buffer
+              picker:action("jump")
+            end,
+          },
         },
       },
       dashboard = {
@@ -90,8 +133,8 @@ return {
           { icon = " ", key = "c", desc = "Config", action = ":lua Snacks.dashboard.pick('files', {cwd = vim.fn.stdpath('config')})" },
           { icon = " ", key = "s", desc = "Restore Session", section = "session" },
           { icon = " ", key = "x", desc = "Lazy Extras", action = ":LazyExtras" },
-          { icon = "󰒲 ", key = "l", desc = "Lazy", action = ":Lazy" },
-          { icon = "󰌢", key = "v", desc = "Leetcode", action = ":Leet" },
+          { icon = "   ", key = "l", desc = "Lazy", action = ":Lazy" },
+          { icon = "  ", key = "v", desc = "Leetcode", action = ":Leet" },
           { icon = "", key = "q", desc = "Quit", action = ":qa" },
         },
         },
@@ -271,28 +314,31 @@ return {
     end,
   },
   {
-    "lewis6991/gitsigns.nvim",
-    opts = function(_, opts)
-      local orig = opts.on_attach
-      opts.on_attach = function(buf)
-        if orig then
-          orig(buf)
-        end
-        vim.keymap.set(
-          "n",
-          "<leader>ghD",
-          "<cmd>Gitsigns diff<cr>",
-          { buffer = buf, desc = "Diff Repo", silent = true }
-        )
-      end
-    end,
-  },
-  {
     "sindrets/diffview.nvim",
-    cmd = { "DiffviewOpen", "DiffviewFileHistory" },
+    cmd = { "DiffviewOpen", "DiffviewFileHistory", "DiffviewClose", "DiffviewToggleFiles" },
     keys = {
       { "<leader>gH", "<cmd>DiffviewFileHistory %<cr>", desc = "File History (Diffview)" },
-      { "<leader>gv", "<cmd>DiffviewOpen<cr>", desc = "Open Diffview" },
+      {
+        "<leader>gv",
+        function()
+          vim.cmd("DiffviewOpen")
+          vim.cmd("DiffviewToggleFiles")
+        end,
+        desc = "Open Diffview (Hidden Panel)",
+      },
+    },
+    opts = {
+      keymaps = {
+        view = {
+          { "n", "q", "<cmd>DiffviewClose<cr>", { desc = "Close Diffview" } },
+        },
+        file_panel = {
+          { "n", "q", "<cmd>DiffviewClose<cr>", { desc = "Close Diffview" } },
+        },
+        file_history_panel = {
+          { "n", "q", "<cmd>DiffviewClose<cr>", { desc = "Close Diffview" } },
+        },
+      },
     },
   },
 }
