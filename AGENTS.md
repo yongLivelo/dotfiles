@@ -1,6 +1,5 @@
 # dotfiles
 
-hello
 Managed with GNU Stow. Repo root mirrors `$HOME`.
 
 ## Stow
