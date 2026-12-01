@@ -336,33 +336,63 @@ return {
       },
     },
     opts = function()
-      local function close_and_restore()
-        vim.cmd("DiffviewClose")
+      local function restore_prev_tab()
         local prev = vim.g._diffview_prev_tab
-        if prev and vim.api.nvim_tabpage_is_valid(prev) then
-          vim.api.nvim_set_current_tabpage(prev)
-        end
         vim.g._diffview_prev_tab = nil
+        if prev and vim.api.nvim_tabpage_is_valid(prev) then
+          vim.schedule(function()
+            if vim.api.nvim_tabpage_is_valid(prev) then
+              vim.api.nvim_set_current_tabpage(prev)
+            end
+          end)
+        end
       end
+
+      local group = vim.api.nvim_create_augroup("DiffviewRestoreTab", { clear = true })
+      vim.api.nvim_create_autocmd("User", {
+        group = group,
+        pattern = "DiffviewViewClosed",
+        callback = restore_prev_tab,
+      })
 
       return {
         hooks = {
-          -- Automatically close Diffview and return to your previous tab when all changes are committed/pushed
-          view_post_layout = function(view)
-            if view.files and view.files:len() == 0 then
-              vim.schedule(close_and_restore)
+          view_opened = function(view)
+            -- Only auto-close on DiffView (not FileHistoryView) after initial load completes
+            if not view.panel or not view.panel.update_files or view._auto_close_wrapped then
+              return
+            end
+            view._auto_close_wrapped = true
+
+            local orig_update = view.panel.update_files
+            view.panel.update_files = function(self, callback)
+              orig_update(self, function(...)
+                if callback then
+                  callback(...)
+                end
+                -- Check total remaining files across working, staged, and conflicting
+                local count = self.files and self.files:len() or 0
+                if count == 0 then
+                  vim.schedule(function()
+                    local lib = require("diffview.lib")
+                    if lib.get_current_view() == view then
+                      vim.cmd("DiffviewClose")
+                    end
+                  end)
+                end
+              end)
             end
           end,
         },
         keymaps = {
           view = {
-            { "n", "q", close_and_restore, { desc = "Close Diffview & Return" } },
+            { "n", "q", "<cmd>DiffviewClose<cr>", { desc = "Close Diffview" } },
           },
           file_panel = {
-            { "n", "q", close_and_restore, { desc = "Close Diffview & Return" } },
+            { "n", "q", "<cmd>DiffviewClose<cr>", { desc = "Close Diffview" } },
           },
           file_history_panel = {
-            { "n", "q", close_and_restore, { desc = "Close Diffview & Return" } },
+            { "n", "q", "<cmd>DiffviewClose<cr>", { desc = "Close Diffview" } },
           },
         },
       }
