@@ -20,6 +20,11 @@ if [ "$OPTIND" -le "$#" ]; then
   exit 2
 fi
 
+if ! command -v ffprobe >/dev/null 2>&1; then
+  echo "error: ffprobe is required" >&2
+  exit 1
+fi
+
 shopt -s nocaseglob nullglob
 # SIGKILL cannot run encode's cleanup trap, so drop parts whose owning PID is gone
 for part in *.part.[0-9]*; do
@@ -46,26 +51,16 @@ audio_fmt() {
   esac
 }
 
-already_prores_pcm() {
-  command -v ffprobe >/dev/null 2>&1 || return 1
-  local v bad
-  v=$(ffprobe -v error -select_streams V -show_entries stream=codec_name -of default=nw=1:nk=1 -- "$1")
-  [ -n "$v" ] || return 1
-  bad=$(printf '%s\n' "$v" | grep -v '^prores$')
-  [ -z "$bad" ] || return 1
-  bad=$(ffprobe -v error -select_streams a -show_entries stream=codec_name -of default=nw=1:nk=1 -- "$1" | grep -v '^pcm_')
-  [ -z "$bad" ]
+has_aac() {
+  ffprobe -v error -select_streams a -show_entries stream=codec_name -of default=nw=1:nk=1 -- "$1" 2>/dev/null | grep -qx 'aac'
 }
 
-already_pcm_audio() {
-  command -v ffprobe >/dev/null 2>&1 || return 1
-  local v audio bad
-  v=$(ffprobe -v error -select_streams V -show_entries stream=codec_name -of default=nw=1:nk=1 -- "$1")
-  [ -z "$v" ] || return 1
-  audio=$(ffprobe -v error -select_streams a -show_entries stream=codec_name -of default=nw=1:nk=1 -- "$1")
+already_pcm_output() {
+  local audio
+  audio=$(ffprobe -v error -select_streams a -show_entries stream=codec_name -of default=nw=1:nk=1 -- "$1" 2>/dev/null)
   [ -n "$audio" ] || return 1
-  bad=$(printf '%s\n' "$audio" | grep -v '^pcm_')
-  [ -z "$bad" ]
+  printf '%s\n' "$audio" | grep -q '^pcm_' || return 1
+  ! printf '%s\n' "$audio" | grep -qx 'aac'
 }
 
 # Pick the derived output, skipping a source that already has a good output.
@@ -77,8 +72,7 @@ choose_output() { # <source> <extension>; leaves the path in out, returns 1 when
   fi
   if [ "$delete" = 1 ] && [ -e "$candidate" ]; then
     echo "skip: $src (-d with existing output $candidate)" >&2
-  elif command -v ffprobe >/dev/null 2>&1 && [ -e "$candidate" ] &&
-    ! { already_prores_pcm "$candidate" || already_pcm_audio "$candidate"; }; then
+  elif [ -e "$candidate" ] && ! already_pcm_output "$candidate"; then
     echo "skip: $src (same-name source not converted: $candidate)" >&2
   elif [ -e "$candidate" ] && [ ! "$src" -nt "$candidate" ]; then
     echo "skip: $src (already converted to $candidate)"
@@ -131,54 +125,48 @@ encode() { # <input> <output> <format> [ffmpeg args...]
   fi
 }
 
-# Re-encode videos to ProRes 422 + PCM. Keep the same filename/extension when the
-# container supports ProRes (.mov, .qt, .mkv); otherwise write a .mov for Resolve compatibility.
+# Stream-copy video and convert only AAC audio tracks to PCM for Resolve Studio.
+# Keep the same filename/extension for .mov/.qt/.mkv; otherwise write a .mov.
 for f in *.mp4 *.mov *.qt *.mkv *.webm *.avi *.m4v *.ts *.flv *.mpg *.mpeg *.wmv *.m2ts *.mts *.vob; do
   [ -f "$f" ] || continue
   # *.ts and *.mts are also TypeScript: only treat them as video when ffprobe finds a video stream
   case "${f,,}" in
   *.ts | *.mts)
-    command -v ffprobe >/dev/null 2>&1 || {
-      echo "skip: $f (ffprobe unavailable)"
-      continue
-    }
     if [ -z "$(ffprobe -v error -select_streams V:0 -show_entries stream=codec_name -of default=nw=1:nk=1 -- "$f" 2>/dev/null)" ]; then
       echo "skip: $f (not a video)"
       continue
     fi
     ;;
   esac
+  if ! has_aac "$f"; then
+    echo "skip: $f (no AAC audio)"
+    continue
+  fi
   fmt=$(video_fmt "${f##*.}")
   if [ -n "$fmt" ]; then
-    if ! command -v ffprobe >/dev/null 2>&1; then
-      echo "skip: $f (ffprobe unavailable)"
-      continue
-    fi
-    # an audio-only .mov/.mkv is done once its audio is PCM
-    if already_prores_pcm "$f" || already_pcm_audio "$f"; then
-      echo "skip: $f (already ProRes/PCM)"
-      continue
-    fi
     out="$f"
   else
     choose_output "$f" mov || continue
   fi
 
-  # Map video and subtitles, then test-decode each audio stream into PCM so undecodable
-  # tracks (like Apple Spatial Audio / apple_apac) are cleanly dropped.
-  maps=(-map '0:V?' -map '0:s?')
-  if command -v ffprobe >/dev/null 2>&1; then
-    audio_count=$(ffprobe -v error -select_streams a -show_entries stream=index -of csv=p=0 -- "$f" 2>/dev/null | wc -l)
-    for ((i = 0; i < audio_count; i++)); do
+  # Stream-copy video and subtitles; convert only AAC audio tracks to PCM (copying other audio tracks).
+  maps=(-map '0:V?' -c:v copy -map '0:s?')
+  i=0
+  out_a=0
+  while IFS= read -r acodec; do
+    if [ "$acodec" = aac ]; then
       if ffmpeg -nostdin -v error -i "$f" -map "0:a:$i" -t 0.001 -c:a pcm_s16le -f null - >/dev/null 2>&1; then
-        maps+=(-map "0:a:$i")
+        maps+=(-map "0:a:$i" "-c:a:$out_a" pcm_s16le)
+        out_a=$((out_a + 1))
       else
         echo "note: dropping undecodable audio track #a:$i: $f" >&2
       fi
-    done
-  else
-    maps+=(-map '0:a?')
-  fi
+    else
+      maps+=(-map "0:a:$i" "-c:a:$out_a" copy)
+      out_a=$((out_a + 1))
+    fi
+    i=$((i + 1))
+  done < <(ffprobe -v error -select_streams a -show_entries stream=codec_name -of default=nw=1:nk=1 -- "$f" 2>/dev/null)
 
   if [ "$fmt" = matroska ]; then
     maps+=(-map '0:t?' -c:s copy -c:t copy)
@@ -190,23 +178,18 @@ for f in *.mp4 *.mov *.qt *.mkv *.webm *.avi *.m4v *.ts *.flv *.mpg *.mpeg *.wmv
     fi
     maps+=(-c:s mov_text)
   fi
-  encode "$f" "$out" "$fmt" "${maps[@]}" -pix_fmt yuv422p10le -c:v prores_aw -profile:v 2 -c:a pcm_s16le
+  encode "$f" "$out" "$fmt" "${maps[@]}"
 done
 
-# Re-encode audio to PCM. Keep the same filename/extension when the container supports PCM;
-# otherwise write a .wav for Resolve compatibility.
+# Convert AAC audio-only files to PCM .wav (skipping non-AAC audio).
 for f in *.mp3 *.aac *.m4a *.ogg *.opus *.flac *.wma *.wav *.aiff *.aif; do
   [ -f "$f" ] || continue
+  if ! has_aac "$f"; then
+    echo "skip: $f (no AAC audio)"
+    continue
+  fi
   fmt=$(audio_fmt "${f##*.}")
   if [ -n "$fmt" ]; then
-    if ! command -v ffprobe >/dev/null 2>&1; then
-      echo "skip: $f (ffprobe unavailable)"
-      continue
-    fi
-    if already_pcm_audio "$f"; then
-      echo "skip: $f (already PCM)"
-      continue
-    fi
     out="$f"
   else
     choose_output "$f" wav || continue
