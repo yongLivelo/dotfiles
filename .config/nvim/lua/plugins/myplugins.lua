@@ -329,15 +329,17 @@ return {
         "<leader>gv",
         function()
           vim.g._diffview_prev_tab = vim.api.nvim_get_current_tabpage()
+          vim.g._diffview_hide_panel = true
           vim.cmd("DiffviewOpen")
-          vim.cmd("DiffviewToggleFiles")
         end,
         desc = "Open Diffview (Hidden Panel)",
       },
     },
     opts = function()
       local function close_and_restore()
-        vim.cmd("DiffviewClose")
+        if vim.t.diffview_view_initialized then
+          vim.cmd("DiffviewClose")
+        end
         local prev = vim.g._diffview_prev_tab
         if prev and vim.api.nvim_tabpage_is_valid(prev) then
           vim.api.nvim_set_current_tabpage(prev)
@@ -347,9 +349,26 @@ return {
 
       return {
         hooks = {
-          -- Automatically close Diffview and return to your previous tab when all changes are committed/pushed
+          view_opened = function(view)
+            -- Hide the file panel cleanly once the view finishes opening
+            if vim.g._diffview_hide_panel then
+              vim.g._diffview_hide_panel = false
+              vim.schedule(function()
+                if view.panel and view.panel:is_open() then
+                  view.panel:close()
+                end
+              end)
+            end
+          end,
+          -- Only auto-close after files have actually been loaded once, then emptied
           view_post_layout = function(view)
-            if view.files and view.files:len() == 0 then
+            if not view.files then
+              return
+            end
+            local count = view.files:len()
+            if count > 0 then
+              view._had_files = true
+            elseif view._had_files and count == 0 then
               vim.schedule(close_and_restore)
             end
           end,
