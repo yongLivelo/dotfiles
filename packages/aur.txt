@@ -1,0 +1,11 @@
+antigravity-cli
+claude-code
+google-chrome
+kgamma
+kwin-x11
+peaclock
+python-pywalfox
+sesh-bin
+xdg-desktop-portal-termfilechooser
+xytz
+zoom

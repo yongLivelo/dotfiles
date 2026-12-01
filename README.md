@@ -73,13 +73,14 @@ Repo root mirrors `$HOME`. Symlink all configs:
 ```bash
 git clone git@github.com:yongLivelo/dotfiles.git ~/dotfiles
 cd ~/dotfiles
-stow --no-folding .           # symlink configs to $HOME
+./bootstrap.sh                # configure git hooks and stow configs to $HOME
+# or: ./bootstrap.sh --packages  # also install packages from packages/{native,aur}.txt
 stow --no-folding --delete .  # undo
 ```
 
 `--no-folding` links files, never a whole directory: without it, a fresh home gets `~/.local` as one symlink into the repo, and every program that writes there (Neovim plugins, the installers below) writes into git.
 
-`.stow-local-ignore` keeps `others/`, `tests/`, `dotfiles_development_todo_list.md`, and `development_dotfiles_todo_list.md` out of `$HOME`. `others/` (wallpapers, vimium theme) is tracked but not stowed; configs point at `~/dotfiles/others/` directly.
+`.stow-local-ignore` keeps `others/`, `tests/`, `packages/`, `.githooks/`, `bootstrap.sh`, `dotfiles_development_todo_list.md`, and `development_dotfiles_todo_list.md` out of `$HOME`. `others/` (wallpapers, vimium theme) is tracked but not stowed; configs point at `~/dotfiles/others/` directly.
 
 ## 4. Shell & Terminal
 
@@ -109,11 +110,12 @@ git clone https://github.com/tmux-plugins/tpm ~/.tmux/plugins/tpm
 
 ## 5. App Setup
 
-### OpenCode & Antigravity (`agy`)
+### OpenCode, Claude & Antigravity (`agy`)
 
 1. Run `opencode auth login`.
-2. `agy` is configured in `.gemini/antigravity-cli/` with Vim mode (`editorMode: "vim"`, `vimInsertFirst: true`) and `ctrl+e` bound to `edit.open_editor`.
-3. For in-editor queries, Neovim uses `nickjvandyke/opencode.nvim` (keymaps `<C-o>`, `<C-x>`, `go`, `goo`).
+2. Claude Code settings (`workmux` status hooks) are stored in `.claude/settings.json`.
+3. `agy` is configured in `.gemini/antigravity-cli/` with Vim mode (`editorMode: "vim"`, `vimInsertFirst: true`) and `ctrl+e` bound to `edit.open_editor`.
+4. For in-editor queries, Neovim uses `nickjvandyke/opencode.nvim` (keymaps `<C-o>`, `<C-x>`, `go`, `goo`).
 
 ### Yazi
 

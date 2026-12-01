@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+staged=$(git diff --cached --name-only --diff-filter=ACM)
+[ -z "$staged" ] && exit 0
+
+# Block accidental state or secret files
+while IFS= read -r file; do
+  case "$file" in
+    nvim.log|*.env|.env.*|*service.json)
+      printf 'pre-commit: refusing to commit state/secret file: %s\n' "$file" >&2
+      exit 1
+      ;;
+  esac
+done <<< "$staged"
+
+# Check Neovim Lua formatting
+if printf '%s\n' "$staged" | grep -q '^\.config/nvim/.*\.lua$'; then
+  if command -v stylua >/dev/null 2>&1; then
+    stylua --check .config/nvim/
+  fi
+fi
+
+# Syntax-check staged shell and fish scripts
+while IFS= read -r file; do
+  case "$file" in
+    .local/bin/*|tests/*.sh|bootstrap.sh|.githooks/*)
+      if head -n1 "$file" | grep -q 'fish'; then
+        fish -n "$file"
+      else
+        bash -n "$file"
+      fi
+      ;;
+  esac
+done <<< "$staged"
