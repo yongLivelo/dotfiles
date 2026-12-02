@@ -134,7 +134,7 @@ return {
           { icon = " ", key = "s", desc = "Restore Session", section = "session" },
           { icon = " ", key = "x", desc = "Lazy Extras", action = ":LazyExtras" },
           { icon = "󰒲 ", key = "l", desc = "Lazy", action = ":Lazy" },
-          { icon = " ", key = "C", desc = "Competitest", action = ":Competitest recieve problem" },
+          { icon = " ", key = "C", desc = "Competitest", action = ":CompetiTest receive problem" },
           { icon = " ", key = "v", desc = "Leetcode", action = ":Leet" },
           { icon = "", key = "q", desc = "Quit", action = ":qa" },
         },
