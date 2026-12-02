@@ -33,7 +33,6 @@
 - [x] **Symlink, Additional Configs, Packages & Documentation Hygiene**
   - [x] Verify all GNU Stow packages deploy cleanly with zero conflicts or broken symlinks.
   - [x] Validate additional configs (`peaclock`, `satty`) and additional downloads tracked in `README.md`.
-  - [x] Export declarative native (`pacman -Qqe`) and AUR (`pacman -Qqm`) package lists into `~/dotfiles/packages/` and pair them with an idempotent `bootstrap.sh` install/restow script.
   - [x] Ensure `AGENTS.md` and `README.md` accurately reflect current directory structure, prefixes, and package dependencies.
 
 - [x] **Username & Path Portability**

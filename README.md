@@ -73,14 +73,13 @@ Repo root mirrors `$HOME`. Symlink all configs:
 ```bash
 git clone git@github.com:yongLivelo/dotfiles.git ~/dotfiles
 cd ~/dotfiles
-./bootstrap.sh                # configure git hooks and stow configs to $HOME
-# or: ./bootstrap.sh --packages  # also install packages from packages/{native,aur}.txt
-stow --no-folding --delete .  # undo
+git config core.hooksPath .githooks
+stow --no-folding .           # --restow to refresh, --delete to undo
 ```
 
 `--no-folding` links files, never a whole directory: without it, a fresh home gets `~/.local` as one symlink into the repo, and every program that writes there (Neovim plugins, the installers below) writes into git.
 
-`.stow-local-ignore` keeps `others/`, `tests/`, `packages/`, `.githooks/`, `bootstrap.sh`, `dotfiles_development_todo_list.md`, and `development_dotfiles_todo_list.md` out of `$HOME`. `others/` (wallpapers, vimium theme) is tracked but not stowed; configs point at `~/dotfiles/others/` directly.
+`.stow-local-ignore` keeps `others/`, `tests/`, `.githooks/`, `dotfiles_development_todo_list.md`, and `development_dotfiles_todo_list.md` out of `$HOME`. `others/` (wallpapers, vimium theme) is tracked but not stowed; configs point at `~/dotfiles/others/` directly.
 
 ## 4. Shell & Terminal
 

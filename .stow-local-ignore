@@ -4,8 +4,6 @@ AGENTS.md
 README.md
 ^others
 ^tests
-^packages
 ^\.githooks
-^bootstrap\.sh
 dotfiles_development_todo_list.md
 development_dotfiles_todo_list.md

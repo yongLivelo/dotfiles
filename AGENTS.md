@@ -11,7 +11,7 @@ stow --no-folding --delete .  # remove symlinks
 
 `--no-folding` matters: without it, a fresh home with no `~/.local` gets that whole directory as one symlink into the repo, and program state (Neovim plugins, installers) then lands in git.
 
-`.stow-local-ignore` excludes `.git`, `.gitignore`, `.githooks`, `AGENTS.md`, `README.md`, `others/`, `tests/`, `packages/`, `bootstrap.sh`, `dotfiles_development_todo_list.md`, and `development_dotfiles_todo_list.md` — anything there is **not** symlinked into `$HOME` (e.g. `others/` holds backgrounds and misc files, never stowed).
+`.stow-local-ignore` excludes `.git`, `.gitignore`, `.githooks`, `AGENTS.md`, `README.md`, `others/`, `tests/`, `dotfiles_development_todo_list.md`, and `development_dotfiles_todo_list.md` — anything there is **not** symlinked into `$HOME` (e.g. `others/` holds backgrounds and misc files, never stowed).
 
 ## Config layout
 
@@ -57,7 +57,7 @@ stow --no-folding --delete .  # remove symlinks
 - `EDITOR` is `nvim`
 - In Neovim, `Ctrl-C` in normal mode quits, `Ctrl-Alt-C` quits without saving (`<cmd>q<cr>`), and `Ctrl-Shift-C` in normal, insert or visual mode saves and quits (`<cmd>wqa<cr>`); Kitty unbinds its `kitty_mod+c` copy shortcut and tmux sets `extended-keys on` so the shift modifier survives
 - In Neovim, `<leader>ay` in normal or visual mode yanks `@relative/path#Lstart-Lend` (or `#Lline`) to the system clipboard for AI prompts
-- `packages/native.txt` and `packages/aur.txt` hold declarative `pacman` / `yay` package lists; `bootstrap.sh` (`--packages` optional) configures `.githooks/` (`stylua`, script syntax check, secret/state guard) and runs `stow --no-folding --restow .`
+- Restow with `stow --no-folding --restow .`; `git config core.hooksPath .githooks` enables the hooks (stylua, script syntax check, secret/state guard)
 - In Neovim, `snacks.image` is enabled for inline image previews in markdown/buffers via Kitty graphics
 - Noctalia applies Tokyo-Night themes to btop, kitty, niri, yazi, GTK, Qt, and more (wallpaper path in `.config/noctalia/noctalia-config.toml` points to `others/backgrounds/`)
 - In yazi, `d` trashes (recoverable) and `D` deletes permanently; `u`/`U` run unified undo/redo (`action-history.yazi`, falling back to `trash-undo`/`trash-redo`) across create (`a`), rename, move, paste, and trash; `y`/`x` copy yanked files to the system clipboard and `<C-p>` pastes files or clipboard images (`sys-clipboard.yazi`, needs `wl-copy`/`wl-paste` or `xclip`/`pngpaste`)

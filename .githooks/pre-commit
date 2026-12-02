@@ -24,7 +24,7 @@ fi
 # Syntax-check staged shell and fish scripts
 while IFS= read -r file; do
   case "$file" in
-    .local/bin/*|tests/*.sh|bootstrap.sh|.githooks/*)
+    .local/bin/*|tests/*.sh|.githooks/*)
       if head -n1 "$file" | grep -q 'fish'; then
         fish -n "$file"
       else
