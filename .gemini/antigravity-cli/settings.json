@@ -1,4 +1,9 @@
 {
+  "colorScheme": "tokyo night",
   "editorMode": "vim",
+  "trustedWorkspaces": [
+    "/home/julio",
+    "/home/julio/dotfiles"
+  ],
   "vimInsertFirst": true
 }
