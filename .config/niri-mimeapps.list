@@ -42,3 +42,6 @@ audio/x-ms-wma=mpv.desktop;
 audio/x-opus+ogg=mpv.desktop;
 audio/x-vorbis+ogg=mpv.desktop;
 audio/x-wav=mpv.desktop;
+text/html=firefox.desktop
+x-scheme-handler/http=firefox.desktop
+x-scheme-handler/https=firefox.desktop
