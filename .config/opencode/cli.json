@@ -15,6 +15,5 @@
     "thinking": "hide",
     "new_location": "inherit"
   },
-  "animations": true,
-  "plugins": ["./herdr-opencode"]
+  "animations": true
 }
