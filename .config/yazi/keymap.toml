@@ -28,8 +28,12 @@ on = "<C-p>"
 run = ["plugin sys-clipboard -- --action=paste"]
 desc = "Paste yanked system clipboard files"
 
-
 [[mgr.prepend_keymap]]
 on = ["c", "a", "a"]
 run = "plugin compress"
 desc = "Archive selected files"
+
+[[mgr.prepend_keymap]]
+on = "s"
+run = 'search --via=fd --args="-E .cache -E cache -E Trash -E .Trash*"'
+desc = "Search files by name via fd (excluding cache and trash)"
