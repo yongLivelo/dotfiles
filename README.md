@@ -33,7 +33,7 @@ sudo pacman -S base-devel pacman-contrib github-cli lazygit keychain \
 sudo pacman -S ttf-jetbrains-mono ttf-jetbrains-mono-nerd noto-fonts noto-fonts-cjk noto-fonts-emoji \
   mpv ffmpeg imagemagick easyeffects kdenlive audacity obs-studio haruna cava rnote \
   handbrake handbrake-cli \
-  imv gwenview zathura zathura-pdf-mupdf okular wl-clipboard wl-clip-persist satty grim slurp\
+  imv gwenview zathura zathura-pdf-mupdf okular wl-clipboard wl-clip-persist wl-mirror satty grim slurp\
   firefox firefoxpwa telegram-desktop discord libreoffice-fresh godot
 ```
 
@@ -64,6 +64,7 @@ curl -s https://ohmyposh.dev/install.sh | bash -s
 
 # workmux
 curl -fsSL https://raw.githubusercontent.com/raine/workmux/main/scripts/install.sh | bash
+workmux setup  # install agent hooks/skills; rerun after adding another harness
 ```
 
 ## 3. Dotfiles (stow)
@@ -204,7 +205,7 @@ source .venv/bin/activate.fish
 1. Install OS defaults, timezone & NTP (§1).
 2. Install packages via `pacman` and `yay` (§2).
 3. Stow dotfiles: `cd ~/dotfiles && stow --no-folding .` (§3).
-4. Run standalone installers (oh-my-posh, workmux) & set `chsh -s /usr/bin/fish` (§2, §4).
+4. Run standalone installers (oh-my-posh, workmux), run `workmux setup`, and set `chsh -s /usr/bin/fish` (§2, §4).
 5. Clone TPM and press `C-a I` in tmux (§4).
 6. Log in to Firefox sync.
 7. Configure OpenCode credentials (§5).
