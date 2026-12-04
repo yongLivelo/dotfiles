@@ -228,6 +228,14 @@ local function trash_info_dir()
 	return base .. "/Trash/info", base .. "/Trash/files"
 end
 
+local function normalize_path(path)
+	if type(path) ~= "string" then
+		path = tostring(path)
+	end
+	path = path:gsub("^file://", "")
+	return path
+end
+
 local function read_trash_info(path)
 	local f = io.open(path, "r")
 	if not f then
@@ -246,15 +254,26 @@ local function read_trash_info(path)
 	end
 	f:close()
 	if orig and date then
-		return { path = orig, date = date }
+		return { path = normalize_path(orig), date = date }
 	end
 	return nil
 end
 
 local function restore_paths_from_trash(paths)
 	local wanted = {}
+	local norm_paths = {}
 	for _, p in ipairs(paths) do
-		wanted[p] = true
+		local np = normalize_path(p)
+		wanted[np] = true
+		norm_paths[#norm_paths + 1] = np
+	end
+	-- idempotent: if everything is already there, nothing to restore
+	local missing = false
+	for _, p in ipairs(norm_paths) do
+		if not path_exists(p) then missing = true break end
+	end
+	if not missing and #norm_paths > 0 then
+		return true, 0
 	end
 
 	local info_dir, files_dir = trash_info_dir()
@@ -309,7 +328,7 @@ local function restore_paths_from_trash(paths)
 	end
 
 	-- idempotent: path already present means this restore already happened
-	for _, p in ipairs(paths) do
+	for _, p in ipairs(norm_paths) do
 		if not path_exists(p) then
 			return false, "No matching trashed item found for: " .. p
 		end
