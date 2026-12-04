@@ -34,7 +34,7 @@
 
 > **Goal:** Replace `opencode.nvim` and the two-pane Tmux AI split with a single, lightweight, self-contained Neovim Lua plugin speaking the Agent Client Protocol (ACP) over stdio JSON-RPC—providing a real Markdown chat buffer with full Vim scrollback, docked-by-default or floating persistent prompt drafting, cross-TUI session management, and seamless switching between `opencode`, `claude`, and `agy`.
 >
-> **Detailed Blueprint:** See `acp_nvim_plugin_plan.md`.
+> **Detailed Blueprint:** See `custom_neovim_acp_plugin_architecture_execution_plan.md`.
 
 - [ ] **Multi-Agent Verification Gate (Prior Work & Git Diff Audit)**
   - [ ] Double-check the previous agent's implementations in Section 1 (Yazi plugin) and Section 4 (Stow symlinks, `stylua` formatting, `.git/hooks/pre-commit`, and `:checkhealth`) before writing new plugin modules.
