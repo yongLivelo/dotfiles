@@ -353,11 +353,23 @@ local function undo_entry(entry)
 		return true,
 			string.format("Undid %s (trashed %d item%s)", entry.kind, #entry.paths, #entry.paths == 1 and "" or "s")
 	elseif entry.kind == "trash" then
-		local ok, restored = restore_paths_from_trash(entry.paths)
-		if not ok then
-			return false, restored
+		if not entry.paths or #entry.paths == 0 then
+			local ok, err = run_cmd("trash-undo", {})
+			if not ok then
+				return false, err
+			end
+			return true, "Restored last trashed batch"
 		end
-		return true, string.format("Restored %d item%s", restored, restored == 1 and "" or "s")
+		local ok, restored = restore_paths_from_trash(entry.paths)
+		if ok then
+			return true, string.format("Restored %d item%s", restored, restored == 1 and "" or "s")
+		end
+		-- fallback for older entries / mismatched paths
+		local ok2, err2 = run_cmd("trash-undo", {})
+		if ok2 then
+			return true, err2 ~= "" and err2 or "Restored last trashed batch"
+		end
+		return false, restored
 	elseif entry.kind == "delete" then
 		return false, "Permanent delete cannot be undone"
 	end
@@ -373,16 +385,32 @@ local function redo_entry(entry)
 		return true, string.format("Redid %s (%d item%s)", entry.kind, moved, moved == 1 and "" or "s")
 	elseif entry.kind == "create" or entry.kind == "paste" then
 		local ok, restored = restore_paths_from_trash(entry.paths)
-		if not ok then
-			return false, restored
+		if ok then
+			return true, string.format("Redid %s (%d item%s)", entry.kind, restored, restored == 1 and "" or "s")
 		end
-		return true, string.format("Redid %s (%d item%s)", entry.kind, restored, restored == 1 and "" or "s")
+		-- fallback for old entries / path mismatches
+		local ok2, err2 = run_cmd("trash-undo", {})
+		if ok2 then
+			return true, err2 ~= "" and err2 or string.format("Redid %s", entry.kind)
+		end
+		return false, restored
 	elseif entry.kind == "trash" then
-		local ok, err = trash_paths(entry.paths)
-		if not ok then
-			return false, err
+		if not entry.paths or #entry.paths == 0 then
+			local ok, err = run_cmd("trash-redo", {})
+			if not ok then
+				return false, err
+			end
+			return true, "Re-trashed restored batch"
 		end
-		return true, "Re-trashed selected paths"
+		local ok, err = trash_paths(entry.paths)
+		if ok then
+			return true, "Re-trashed selected paths"
+		end
+		local ok2, err2 = run_cmd("trash-redo", {})
+		if ok2 then
+			return true, err2 ~= "" and err2 or "Re-trashed restored batch"
+		end
+		return false, err
 	end
 	return false, "Nothing to redo for " .. tostring(entry.kind)
 end
