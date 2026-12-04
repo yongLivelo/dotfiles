@@ -362,13 +362,10 @@ function M:paste()
 						n = n + 1
 						backup = dest .. ".yazi-overwrite-bak-" .. tostring(n)
 					end
-					local mv_ok, mv_err = os.rename(dest, backup)
-					if not mv_ok then
-						-- os.rename may be unavailable across envs; fall back to shell mv
-						local out = Command("mv"):arg({ "--", dest, backup }):output()
-						mv_ok = out and out.status and out.status.success
-						mv_err = mv_err or (out and out.stderr) or "move failed"
-					end
+					-- no-clobber move; also fail if source still exists (mv -n exits 0 on some systems)
+					local out = Command("sh"):arg({ "-c", '[ ! -e "$1" ] && [ ! -L "$1" ] && mv -- "$2" "$1" && [ ! -e "$2" ] && [ ! -L "$2" ]', "sh", backup, dest }):output()
+					local mv_ok = out and out.status and out.status.success
+					local mv_err = (out and out.stderr ~= "" and out.stderr) or "move failed"
 					if not mv_ok then
 						table.insert(errors, name .. ": cannot overwrite: " .. tostring(mv_err))
 						goto continue
@@ -818,12 +815,10 @@ function M:paste_image()
 				n = n + 1
 				backup = dest .. ".yazi-overwrite-bak-" .. tostring(n)
 			end
-			local mv_ok, mv_err = os.rename(dest, backup)
-			if not mv_ok then
-				local out = Command("mv"):arg({ "--", dest, backup }):output()
-				mv_ok = out and out.status and out.status.success
-				mv_err = mv_err or (out and out.stderr) or "move failed"
-			end
+			-- no-clobber move; also fail if source still exists (mv -n exits 0 on some systems)
+			local out = Command("sh"):arg({ "-c", '[ ! -e "$1" ] && [ ! -L "$1" ] && mv -- "$2" "$1" && [ ! -e "$2" ] && [ ! -L "$2" ]', "sh", backup, dest }):output()
+			local mv_ok = out and out.status and out.status.success
+			local mv_err = (out and out.stderr ~= "" and out.stderr) or "move failed"
 			if not mv_ok then
 				return self:notify_error("Cannot overwrite: " .. tostring(mv_err))
 			end
