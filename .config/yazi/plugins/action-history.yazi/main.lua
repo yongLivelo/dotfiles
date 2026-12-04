@@ -282,28 +282,28 @@ local function restore_paths_from_trash(paths)
 	local seen = {}
 	for _, m in ipairs(matches) do
 		if wanted[m.orig] and not seen[m.orig] then
-			seen[m.orig] = true
 			if path_exists(m.orig) then
 				-- destination exists: only safe to skip when there is no payload left to restore
 				if path_exists(m.file) then
 					return false, "Target already exists: " .. m.orig
 				end
 				os.remove(m.info)
+				seen[m.orig] = true
+			elseif not path_exists(m.file) then
+				os.remove(m.info)
+				-- keep looking: an older matching entry may still have the payload
 			else
-				if not path_exists(m.file) then
-					os.remove(m.info)
-				else
-					local parent = m.orig:match("^(.+)/[^/]+$")
-					if parent and parent ~= "" then
-						fs.create("dir_all", Url(parent))
-					end
-					local ok_mv, move_err = run_cmd("mv", { "--", m.file, m.orig })
-					if not ok_mv then
-						return false, move_err
-					end
-					os.remove(m.info)
-					restored = restored + 1
+				seen[m.orig] = true
+				local parent = m.orig:match("^(.+)/[^/]+$")
+				if parent and parent ~= "" then
+					fs.create("dir_all", Url(parent))
 				end
+				local ok_mv, move_err = run_cmd("mv", { "--", m.file, m.orig })
+				if not ok_mv then
+					return false, move_err
+				end
+				os.remove(m.info)
+				restored = restored + 1
 			end
 		end
 	end
