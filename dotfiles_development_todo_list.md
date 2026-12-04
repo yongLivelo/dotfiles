@@ -12,35 +12,52 @@
   - [x] Automatically generate a default filename or prompt for the target filename upon paste.
   - [x] Save the image directly to the active Yazi directory.
 
-## 2. Lean AI Harness & Unified Neovim ACP Plugin
+## 2. Unified AI Harness Stow Package (`ai-harness/`)
 
-> **Goal:** Standardize skills and commands across `opencode`, `claude`, and `agy` via GNU Stow, and replace `opencode.nvim` with a single custom Neovim ACP (Agent Client Protocol) client plugin featuring a persistent floating prompt scratchpad, native Markdown live-chat buffer with full scrollback, and seamless session switching shared with the standalone CLI TUIs.
-> **Detailed Spec:** See [`custom_neovim_acp_plugin_architecture_execution_plan.md`](./custom_neovim_acp_plugin_architecture_execution_plan.md) for architecture, module breakdown, and verification steps.
+> **Goal:** Standardize skills and slash commands across `opencode`, `claude`, and `agy` via GNU Stow so both the standalone CLIs and the custom Neovim ACP plugin share one canonical prompt/command library.
 
-- [ ] **Agent Verification Gate: Audit Section 1 & Prior Section 2 Work**
-  - [ ] Double-check the previous agent's Yazi undo/redo + clipboard image plugin implementation for edge cases, Wayland (`wl-clipboard`) behavior, and clean Lua structure.
-  - [ ] Double-check existing `gitsigns.nvim` and `lazygit` configurations (previously touched by AI) to ensure hunk navigation, staging/resetting, and buffer auto-reloading (`autoread` / `checktime`) work seamlessly.
-  - [ ] Audit existing `<leader>ay`, `opencode.nvim` config, `.tmux.conf` (`C-a E`, `C-a a`), and Section 4 hooks/scripts to ensure clean handoff and no conflicting keybinds before deprecating `opencode.nvim`.
+- [ ] **Canonical Skills & Slash Commands**
+  - [ ] Create `~/dotfiles/ai-harness/` for shared **skills** (`ponytail`, `superpowers`, ADAPT review templates) and **slash commands**, symlinked via GNU Stow to `~/.config/opencode/`, `~/.claude/`, and `~/.config/agy/`.
+  - [ ] Verify slash-command markdown files expose clean descriptions/arguments so the Neovim ACP plugin can auto-complete them on `/`.
+  - [ ] Standardize fallback TUI keybindings across `opencode`, `claude`, and `agy` (`Ctrl+p` / `Ctrl+n` history and menu navigation, Vi editing mode) for standalone terminal sessions.
 
-- [ ] **Unified Harness Stow Package (`ai-harness/`)**
-  - [ ] Create a single canonical directory in `~/dotfiles/ai-harness/` for shared **skills** (`ponytail`, `superpowers`, ADAPT review templates) and **slash commands**, symlinked via GNU Stow to `~/.config/opencode/`, `~/.claude/`, and `~/.config/agy/`.
-  - [ ] Standardize fallback CLI keybindings across `opencode`, `claude`, and `agy` (`Ctrl+e`, `Ctrl+p` / `Ctrl+n`, Vi mode) for standalone terminal sessions.
+- [x] **Legacy Tmux & Context Helpers (Superseded upon Section 3 completion)**
+  - [x] Added `<leader>ay` in LazyVim to yank `@relative/path#Lstart-Lend` to the system clipboard.
+  - [x] Configured `opencode.nvim` as an interim bridge (to be replaced in Section 3).
+  - [x] Added `C-a E` (pane capture) and `C-a a` (tmux AI popup) in `.tmux.conf` (to be retired once Section 5 passes verification).
 
-- [ ] **Custom Neovim ACP Plugin (`lua/acp_agent/` + `lua/plugins/acp_agent.lua` in dotfiles)**
-  - [ ] **Prerequisites & Verification:** Verify `opencode acp`, `agy acp`, and `claude-agent-acp` work over stdio JSON-RPC (`initialize` -> `session/new`).
-  - [ ] **ACP Client Transport (`acp.lua`):** Build `vim.system` stdio JSON-RPC 2.0 handler supporting harness switching (`opencode`, `claude`, `agy`), `session/new`, `session/list`, `session/load`, `session/prompt`, `session/update`, `session/cancel`, and `session/request_permission`.
-  - [ ] **Cross-TUI Session Management (`<leader>as` / `<leader>an`):** Default to a fresh session on launch/harness switch, implement `<leader>as` (`vim.ui.select`) to list and replay (`session/load`) any session created in Neovim or the standalone `opencode` / `claude` / `agy` TUIs for `cwd`, and add `<leader>an` to start a clean session on demand.
-  - [ ] **Live Markdown Chat Buffer (`chat.lua`):** Render streaming assistant text, replayed history chunks, and foldable/fenced tool-call & process blocks into a non-file Markdown split (`filetype=markdown`, `modifiable=false`) with full Vim scrollback (`gg`/`G`, `/`, visual yank, `za`).
-  - [ ] **Interactive Question/Permission Popups (`ui.lua`):** Auto-open `vim.ui.select` / `vim.ui.input` for blocking mid-turn RPC requests (`session/request_permission`, structured choice prompts), emit non-intrusive `vim.notify` alerts on `end_turn` so `<leader>ap` stays manual and focus-safe, and rely on `gitsigns` + `lazygit` for diff review.
-  - [ ] **Persistent Floating Prompt Popup (`prompt.lua`):** Implement a toggleable floating window backed by a `bufhidden=hide` Markdown scratch buffer so drafts survive window toggles, session switches (`<leader>as`), and harness switches (`<leader>ah`).
-  - [ ] **Context Capture & Slash-Command Autocomplete:** Wire visual/normal mode context appending (`@relative/path#Lstart-Lend` directly into the hidden draft buffer) and `/` autocomplete merging ACP `available_commands_update` with stowed `ai-harness/` commands.
-  - [ ] **Cleanup & Migration:** Remove `opencode.nvim` and retire redundant Tmux scrollback/popup workarounds (`C-a E`, `C-a a`) once the native Neovim ACP workflow passes verification.
+## 3. Custom Neovim ACP Plugin (`opencode` / `claude` / `agy`)
 
-- [x] **Previous Lightweight Neovim Context & Tmux Helpers (Superseded by ACP Plugin above — Keep Until Migration Complete)**
-  - [x] Add a minimal LazyVim keymap (`<leader>ay` in Normal/Visual mode) to yank `@relative/path#Lstart-Lend` directly to the system clipboard for pasting into your AI Tmux pane.
-  - [x] Keep `opencode.nvim` configured for quick in-editor queries without building custom MCP/RPC bridges.
-  - [x] Add a `C-a E` binding in `.tmux.conf` to capture pane scrollback into a temporary Neovim buffer (`q` to close) for easy searching and copying of AI outputs.
-  - [x] Add an optional `sesh` Fish window layout or Tmux popup binding (`C-a a`) launching `<active_harness> -c` in the current project root.
+> **Goal:** Replace `opencode.nvim` and the two-pane Tmux AI split with a single, lightweight, self-contained Neovim Lua plugin speaking the Agent Client Protocol (ACP) over stdio JSON-RPC—providing a real Markdown chat buffer with full Vim scrollback, docked-by-default or floating persistent prompt drafting, cross-TUI session management, and seamless switching between `opencode`, `claude`, and `agy`.  
+> **Detailed Blueprint:** See [`custom_neovim_acp_plugin_architecture_execution_plan.md`](./custom_neovim_acp_plugin_architecture_execution_plan.md).
+
+- [ ] **Multi-Agent Verification Gate (Prior Work & Git Diff Audit)**
+  - [ ] Double-check the previous agent's implementations in Section 1 (Yazi plugin) and Section 4 (Stow symlinks, `stylua` formatting, `.git/hooks/pre-commit`, and `:checkhealth`) before writing new plugin modules.
+  - [ ] Double-check `gitsigns.nvim` and `lazygit` configurations in Neovim (hunk navigation, diff previews, `autoread` / `:checktime` refresh behavior) to ensure AI file edits surface cleanly without regressions.
+
+- [ ] **Core ACP Stdio Transport & Harness Registry (`lua/acp_agent/acp.lua`)**
+  - [ ] Implement stdio JSON-RPC 2.0 client over `vim.system` supporting `opencode acp`, `agy acp`, and `claude-agent-acp` (with clean process lifecycle and `VimLeavePre` teardown).
+  - [ ] Support `initialize`, `session/new`, `session/list`, `session/load`, `session/prompt`, `session/cancel`, and `session/request_permission`.
+  - [ ] Add active harness switcher (`<leader>ah`) and fresh-session shortcut (`<leader>an`) across `opencode`, `claude`, and `agy` while preserving any unsent prompt draft.
+
+- [ ] **Cross-TUI & Neovim Session Management (`<leader>as`)**
+  - [ ] Implement session picker (`<leader>as` via `vim.ui.select`) querying ACP `session/list` (with local session-store fallback) filtered to the current project (`cwd`) so sessions started in standalone `opencode`, `claude`, or `agy` TUIs can be resumed inside Neovim—and vice versa.
+  - [ ] Replay historical `user_message_chunk`, `agent_message_chunk`, and `tool_call` blocks into `chat.lua` on `session/load`, while starting a fresh session (`session/new`) by default on startup or harness switch.
+
+- [ ] **Live Markdown Chat Buffer & Interactive Popups (`lua/acp_agent/chat.lua` + `ui.lua`)**
+  - [ ] Render streamed assistant responses, thinking/tool-call blocks, and command outputs into a read-only Markdown split (`filetype=markdown`, `modifiable=false`) with full Vim scrollback (`gg`/`G`, `/`, visual yank) and foldable tool blocks (`za`).
+  - [ ] Automatically open `vim.ui.select` (or `vim.ui.input` for open-ended prompts) whenever an agent sends a blocking mid-turn RPC request (`session/request_permission` or structured `AskUserQuestion` option lists) so execution never stalls silently.
+  - [ ] Emit a non-intrusive `vim.notify` alert on `stopReason: "end_turn"` (for conversational end-of-turn questions) without auto-stealing editor focus, and trigger `:checktime` after file-mutating tool calls so `gitsigns` and open buffers stay in sync.
+
+- [ ] **Dual-Mode Persistent Prompt (`docked` / `float`) & Slash-Command Completion (`lua/acp_agent/prompt.lua`)**
+  - [ ] Back the prompt with a persistent hidden Markdown scratch buffer (`bufhidden=hide`), defaulting to a fixed-height **docked** bottom split directly beneath the live ACP chat (`opts.prompt.layout = "docked"`, `<leader>ap` to toggle visibility, auto-opening chat if hidden).
+  - [ ] Add `<leader>aP` (plus buffer-local `gm` in Normal mode inside the prompt) to switch seamlessly between `docked` and `float` modes without losing draft text, and synchronize `<leader>ac` so hiding chat cleanly closes an attached docked prompt split.
+  - [ ] Add `<leader>aa` (Normal/Visual) to append `@relative/path#Lstart-Lend` into the persistent draft buffer without opening or clearing it.
+  - [ ] Wire `/` completion merging ACP `available_commands_update` with custom commands stowed in `ai-harness/`.
+
+- [ ] **Cleanup & Decommission Legacy Bridges**
+  - [ ] Remove `opencode.nvim` plugin spec once the custom ACP plugin passes end-to-end verification across all three harnesses.
+  - [ ] Remove superseded Tmux bindings (`C-a E`, `C-a a`) from `.tmux.conf` and verify zero keybind collisions.
 
 ## 4. Dotfiles Polish & Zero-Error Verification
 
