@@ -14,22 +14,27 @@
 
 ## 2. Unified AI Harness Stow Package (`ai-harness/`)
 
-> **Goal:** Standardize skills and slash commands across `opencode`, `claude`, and `agy` via GNU Stow so both the standalone CLIs and the custom Neovim ACP plugin share one canonical prompt/command library.
+> **Goal:** Standardize skills, slash commands, keybindings, and desktop notifications across `opencode`, `claude`, and `agy` via GNU Stow so both the standalone CLIs and the custom Neovim ACP plugin share one canonical prompt/command library.
 
-- [ ] **Canonical Skills & Slash Commands**
+- [ ] **Canonical Skills, Slash Commands & Notifications**
   - [ ] Create `~/dotfiles/ai-harness/` for shared **skills** (`ponytail`, `superpowers`, ADAPT review templates) and **slash commands**, symlinked via GNU Stow to `~/.config/opencode/`, `~/.claude/`, and `~/.config/agy/`.
   - [ ] Verify slash-command markdown files expose clean descriptions/arguments so the Neovim ACP plugin can auto-complete them on `/`.
   - [ ] Standardize fallback TUI keybindings across `opencode`, `claude`, and `agy` (`Ctrl+p` / `Ctrl+n` history and menu navigation, Vi editing mode) for standalone terminal sessions.
+  - [ ] Configure desktop completion notifications (`notify-send` / terminal passthrough) across all three harnesses so you get alerted when a turn finishes or awaits approval (verify `libnotify` / `notify-send` works under Niri/Noctalia):
+    - [ ] **OpenCode (`~/.config/opencode/`):** Add a lightweight plugin (`plugins/notify.js` listening for `session.execution.succeeded` / `session.idle` and `permission.asked`, or `opencode-notification` in `opencode.json`) that triggers `notify-send`.
+    - [ ] **Claude Code (`~/.claude/settings.json`):** Add `Stop` and `Notification` command hooks running `notify-send` (and ensure `set -g allow-passthrough on` is set in `.tmux.conf` so Kitty OSC alerts pass through Tmux).
+    - [ ] **Antigravity CLI (`~/.gemini/antigravity-cli/settings.json`):** Enable `"notifications": true` (or configure a `Stop` hook in `~/.gemini/config/hooks.json` calling `notify-send`).
 
 - [x] **Legacy Tmux & Context Helpers (Superseded upon Section 3 completion)**
   - [x] Added `<leader>ay` in LazyVim to yank `@relative/path#Lstart-Lend` to the system clipboard.
   - [x] Configured `opencode.nvim` as an interim bridge (to be replaced in Section 3).
-  - [x] Added `C-a E` (pane capture) and `C-a a` (tmux AI popup) in `.tmux.conf` (to be retired once Section 5 passes verification).
+  - [x] Added `C-a E` (pane capture) and `C-a a` (tmux AI popup) in `.tmux.conf` (to be retired once Section 3 passes verification).
 
 ## 3. Custom Neovim ACP Plugin (`opencode` / `claude` / `agy`)
 
-> **Goal:** Replace `opencode.nvim` and the two-pane Tmux AI split with a single, lightweight, self-contained Neovim Lua plugin speaking the Agent Client Protocol (ACP) over stdio JSON-RPC—providing a real Markdown chat buffer with full Vim scrollback, docked-by-default or floating persistent prompt drafting, cross-TUI session management, and seamless switching between `opencode`, `claude`, and `agy`.  
-> **Detailed Blueprint:** See [`custom_neovim_acp_plugin_architecture_execution_plan.md`](./custom_neovim_acp_plugin_architecture_execution_plan.md).
+> **Goal:** Replace `opencode.nvim` and the two-pane Tmux AI split with a single, lightweight, self-contained Neovim Lua plugin speaking the Agent Client Protocol (ACP) over stdio JSON-RPC—providing a real Markdown chat buffer with full Vim scrollback, docked-by-default or floating persistent prompt drafting, cross-TUI session management, and seamless switching between `opencode`, `claude`, and `agy`.
+>
+> **Detailed Blueprint:** See `acp_nvim_plugin_plan.md`.
 
 - [ ] **Multi-Agent Verification Gate (Prior Work & Git Diff Audit)**
   - [ ] Double-check the previous agent's implementations in Section 1 (Yazi plugin) and Section 4 (Stow symlinks, `stylua` formatting, `.git/hooks/pre-commit`, and `:checkhealth`) before writing new plugin modules.
