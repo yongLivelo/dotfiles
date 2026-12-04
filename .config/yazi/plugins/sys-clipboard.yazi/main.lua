@@ -342,6 +342,7 @@ function M:paste()
 			local dest = tostring(dest_url)
 
 			local existing = fs.cha(dest_url)
+			local backup = nil
 			if existing then
 				local choice = apply_all
 				if not choice then
@@ -352,14 +353,24 @@ function M:paste()
 					goto continue
 				elseif choice == "rename" then
 					dest = self:unique_name(cwd_url, name)
+					dest_url = Url(dest)
 				elseif choice == "overwrite" then
-					-- remove first so overwrite replaces files and does not merge folders
-					local rm_ok, rm_err = fs.remove("file", dest_url)
-					if not rm_ok and existing.is_dir then
-						rm_ok, rm_err = fs.remove("dir_all", dest_url)
+					-- move aside first so a failed copy can restore the old file/folder
+					backup = dest .. ".yazi-overwrite-bak"
+					local n = 0
+					while fs.cha(Url(backup)) do
+						n = n + 1
+						backup = dest .. ".yazi-overwrite-bak-" .. tostring(n)
 					end
-					if not rm_ok then
-						table.insert(errors, name .. ": cannot overwrite: " .. tostring(rm_err))
+					local mv_ok, mv_err = os.rename(dest, backup)
+					if not mv_ok then
+						-- os.rename may be unavailable across envs; fall back to shell mv
+						local out = Command("mv"):arg({ "--", dest, backup }):output()
+						mv_ok = out and out.status and out.status.success
+						mv_err = mv_err or (out and out.stderr) or "move failed"
+					end
+					if not mv_ok then
+						table.insert(errors, name .. ": cannot overwrite: " .. tostring(mv_err))
 						goto continue
 					end
 				end
@@ -369,9 +380,24 @@ function M:paste()
 			if ok then
 				copied = copied + 1
 				table.insert(created_paths, dest)
+				if backup then
+					local _ = fs.remove("file", Url(backup))
+					fs.remove("dir_all", Url(backup))
+				end
 			else
-				ya.err("Clipboard", "copy failed", src, tostring(copy_err))
-				table.insert(errors, name .. ": " .. tostring(copy_err))
+				local msg = tostring(copy_err)
+				if backup then
+					local restored = os.rename(backup, dest)
+					if not restored then
+						local out = Command("mv"):arg({ "--", backup, dest }):output()
+						restored = out and out.status and out.status.success
+					end
+					if not restored then
+						msg = msg .. " (original left at " .. backup .. ")"
+					end
+				end
+				ya.err("Clipboard", "copy failed", src, msg)
+				table.insert(errors, name .. ": " .. msg)
 			end
 			::continue::
 		end
@@ -777,27 +803,50 @@ function M:paste_image()
 	local dest = tostring(dest_url)
 
 	local existing = fs.cha(dest_url)
+	local backup = nil
 	if existing then
 		local choice = self:ask_conflict(filename, false)
 		if choice == "skip" then
 			return
 		elseif choice == "rename" then
 			dest = self:unique_name(cwd_url, filename)
+			dest_url = Url(dest)
 		elseif choice == "overwrite" then
-			-- remove first so overwrite replaces files and does not merge folders
-			local rm_ok, rm_err = fs.remove("file", dest_url)
-			if not rm_ok and existing.is_dir then
-				rm_ok, rm_err = fs.remove("dir_all", dest_url)
+			backup = dest .. ".yazi-overwrite-bak"
+			local n = 0
+			while fs.cha(Url(backup)) do
+				n = n + 1
+				backup = dest .. ".yazi-overwrite-bak-" .. tostring(n)
 			end
-			if not rm_ok then
-				return self:notify_error("Cannot overwrite: " .. tostring(rm_err))
+			local mv_ok, mv_err = os.rename(dest, backup)
+			if not mv_ok then
+				local out = Command("mv"):arg({ "--", dest, backup }):output()
+				mv_ok = out and out.status and out.status.success
+				mv_err = mv_err or (out and out.stderr) or "move failed"
+			end
+			if not mv_ok then
+				return self:notify_error("Cannot overwrite: " .. tostring(mv_err))
 			end
 		end
 	end
 
 	local ok, err = self:save_clipboard_image(backend, mime, dest)
 	if not ok then
+		if backup then
+			local restored = os.rename(backup, dest)
+			if not restored then
+				local out = Command("mv"):arg({ "--", backup, dest }):output()
+				restored = out and out.status and out.status.success
+			end
+			if not restored then
+				return self:notify_error("Image paste failed: " .. tostring(err) .. " (original left at " .. backup .. ")")
+			end
+		end
 		return self:notify_error("Image paste failed: " .. tostring(err))
+	end
+	if backup then
+		local _ = fs.remove("file", Url(backup))
+		fs.remove("dir_all", Url(backup))
 	end
 
 	ya.emit("plugin", {

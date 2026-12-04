@@ -110,19 +110,19 @@ local function plan_moves(items, from_key, to_key)
 			local to_exists = path_exists(to)
 			local tmp_exists = path_exists(tmp)
 			if from_exists then
-				-- stale temp from an interrupted run would block phase 1
+				-- a real/leftover file at the temp name blocks the swap safely
 				if tmp_exists and to ~= tmp then
-					os.remove(tmp)
-					tmp_exists = false
+					return nil, "Target already exists: " .. tmp
 				end
 				pending[#pending + 1] = { from = from, to = to, tmp = tmp, phase1_done = false, to_exists = to_exists }
 			elseif to_exists then
-				-- already moved
-				if tmp_exists then os.remove(tmp) end
+				-- already moved; keep temp if present (ambiguous interrupted swap), never delete blindly
+				if tmp_exists then
+					return nil, "Ambiguous move state, keep both: " .. to .. " and " .. tmp
+				end
 			elseif tmp_exists then
 				-- phase 1 done, phase 2 pending
 				if to_exists then
-					-- ambiguous leftover; keep both
 					return nil, "Target already exists: " .. to
 				end
 				pending[#pending + 1] = { from = from, to = to, tmp = tmp, phase1_done = true }
@@ -135,6 +135,9 @@ local function plan_moves(items, from_key, to_key)
 	-- block real collisions before moving anything
 	local source_set = {}
 	for _, it in ipairs(pending) do
+		if source_set[it.from] then
+			return nil, "Duplicate source: " .. it.from
+		end
 		source_set[it.from] = true
 	end
 	local dest_set = {}
@@ -203,7 +206,7 @@ local function apply_moves(items, from_key, to_key)
 		if not ok then
 			return false, move_err
 		end
-		if not it.from:find("%.ah%.%d+%.%d+$") then
+		if not it.to:match("%.ahswap$") then
 			moved = moved + 1
 		end
 	end
