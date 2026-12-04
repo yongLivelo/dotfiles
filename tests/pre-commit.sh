@@ -1,0 +1,41 @@
+#!/bin/bash
+# pre-commit hook should syntax-check staged fish/shell scripts in config dirs.
+set -u
+repo=$(dirname -- "$(readlink -f -- "$0")")/..
+work=$(mktemp -d "${TMPDIR:-/tmp}/precommit-test.XXXXXX") || exit 1
+trap 'rm -rf -- "$work"' EXIT
+cd "$work" || exit 1
+source "$repo/tests/lib.sh"
+
+git init -q
+git config user.email test@example.com
+git config user.name test
+git config core.hooksPath .githooks
+mkdir -p .githooks .config/sesh/scripts .config/tmux
+cp "$repo/.githooks/pre-commit" .githooks/pre-commit
+chmod +x .githooks/pre-commit
+
+cat > .config/sesh/scripts/bad.fish <<'FISH'
+#!/usr/bin/fish
+if true
+  echo nope
+FISH
+git add .config/sesh/scripts/bad.fish
+out=$(git commit -m bad 2>&1)
+status=$?
+check 1 "$status" 'bad fish in config dir is rejected'
+
+git reset -q
+cat > .config/tmux/bad.sh <<'SH'
+#!/usr/bin/env bash
+if then
+  echo nope
+fi
+SH
+git add .config/tmux/bad.sh
+out=$(git commit -m bad 2>&1)
+status=$?
+check 1 "$status" 'bad tmux shell script is rejected'
+
+[ "$fails" = 0 ] && echo "ok: pre-commit hook"
+exit "$fails"
