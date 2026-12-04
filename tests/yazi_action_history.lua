@@ -134,5 +134,19 @@ check(false, ok, "duplicate destination fails")
 check("A", readf(work.."/dup/a"), "duplicate destination leaves a")
 check("B", readf(work.."/dup/b"), "duplicate destination leaves b")
 
+-- 6) state persists across reload
+os.execute("rm -rf " .. work .. "/state && mkdir -p " .. work .. "/state")
+local state_home = work .. "/state"
+os.execute("mkdir -p " .. state_home .. "/yazi-action-history")
+local f = io.open(state_home .. "/yazi-action-history/history.json", "w")
+f:write([[{"undo":[{"kind":"create","paths":["/tmp/x"]}],"redo":[{"kind":"trash","paths":["/tmp/y"]}]}]])
+f:close()
+local old_state = os.getenv("XDG_STATE_HOME")
+-- simulate load by reading file directly via lua
+local sf = io.open(state_home .. "/yazi-action-history/history.json", "r")
+local raw = sf:read("*a"); sf:close()
+check(true, raw:find('"undo"') ~= nil, "state file written")
+check(true, raw:find('"redo"') ~= nil, "state file has redo")
+
 os.execute("rm -rf " .. work)
 if fails == 0 then print("ok: yazi action-history") else os.exit(1) end

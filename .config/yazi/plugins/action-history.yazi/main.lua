@@ -2,24 +2,178 @@
 
 local MAX_HISTORY = 100
 
+local function state_dir()
+	local base = os.getenv("XDG_STATE_HOME")
+	if not base or base == "" then
+		local home = os.getenv("HOME") or ""
+		base = home .. "/.local/state"
+	end
+	return base .. "/yazi-action-history"
+end
+
+local function json_escape(s)
+	s = s:gsub("\\", "\\\\"):gsub('"', '\\"'):gsub("\n", "\\n"):gsub("\r", "\\r"):gsub("\t", "\\t")
+	return s
+end
+
+local function json_encode(v)
+	local t = type(v)
+	if t == "string" then
+		return '"' .. json_escape(v) .. '"'
+	elseif t == "number" or t == "boolean" then
+		return tostring(v)
+	elseif t == "table" then
+		local is_arr = (#v > 0) or next(v) == nil
+		if is_arr then
+			local out = {}
+			for i = 1, #v do out[#out + 1] = json_encode(v[i]) end
+			return "[" .. table.concat(out, ",") .. "]"
+		end
+		local out = {}
+		local keys = {}
+		for k in pairs(v) do keys[#keys + 1] = k end
+		table.sort(keys)
+		for _, k in ipairs(keys) do
+			out[#out + 1] = json_encode(tostring(k)) .. ":" .. json_encode(v[k])
+		end
+		return "{" .. table.concat(out, ",") .. "}"
+	elseif v == nil then
+		return "null"
+	end
+	return "null"
+end
+
+local function json_decode(s)
+	local i = 1
+	local function skip() while s:sub(i, i):match("%s") do i = i + 1 end end
+	local function parse()
+		skip()
+		local c = s:sub(i, i)
+		if c == '"' then
+			i = i + 1
+			local out = {}
+			while i <= #s do
+				local ch = s:sub(i, i)
+				if ch == '"' then i = i + 1 return table.concat(out) end
+				if ch == "\\" then
+					local n = s:sub(i + 1, i + 1)
+					if n == '"' or n == "\\" then out[#out + 1] = n
+					elseif n == "n" then out[#out + 1] = "\n"
+					elseif n == "r" then out[#out + 1] = "\r"
+					elseif n == "t" then out[#out + 1] = "\t"
+					else out[#out + 1] = n end
+					i = i + 2
+				else
+					out[#out + 1] = ch
+					i = i + 1
+				end
+			end
+			return table.concat(out)
+		elseif c == "{" then
+			i = i + 1
+			local obj = {}
+			skip()
+			if s:sub(i, i) == "}" then i = i + 1 return obj end
+			while i <= #s do
+				local k = parse()
+				skip(); if s:sub(i, i) == ":" then i = i + 1 end
+				local v = parse()
+				if k ~= nil then obj[k] = v end
+				skip()
+				local d = s:sub(i, i)
+				i = i + 1
+				if d == "}" then break end
+			end
+			return obj
+		elseif c == "[" then
+			i = i + 1
+			local arr = {}
+			skip()
+			if s:sub(i, i) == "]" then i = i + 1 return arr end
+			while i <= #s do
+				arr[#arr + 1] = parse()
+				skip()
+				local d = s:sub(i, i)
+				i = i + 1
+				if d == "]" then break end
+			end
+			return arr
+		elseif c == "t" then i = i + 4 return true
+		elseif c == "f" then i = i + 5 return false
+		elseif c == "n" then i = i + 4 return nil
+		else
+			local j = i
+			while s:sub(j, j):match("[%-%d%.eE%+]") do j = j + 1 end
+			local num = tonumber(s:sub(i, j - 1))
+			i = j
+			return num
+		end
+	end
+	local ok, res = pcall(parse)
+	if ok then return res end
+	return nil
+end
+
+local function state_file()
+	return state_dir() .. "/history.json"
+end
+
+local function load_state()
+	local f = io.open(state_file(), "r")
+	if not f then return {}, {} end
+	local s = f:read("*a")
+	f:close()
+	local data = json_decode(s or "")
+	if type(data) ~= "table" then return {}, {} end
+	local undo = type(data.undo) == "table" and data.undo or {}
+	local redo = type(data.redo) == "table" and data.redo or {}
+	while #undo > MAX_HISTORY do table.remove(undo, 1) end
+	while #redo > MAX_HISTORY do table.remove(redo, 1) end
+	return undo, redo
+end
+
+local function save_state(undo_stack, redo_stack)
+	local dir = state_dir()
+	os.execute("mkdir -p " .. string.format('%q', dir))
+	local path = state_file()
+	local tmp = path .. ".tmp"
+	local f = io.open(tmp, "w")
+	if not f then return end
+	f:write(json_encode({ undo = undo_stack or {}, redo = redo_stack or {} }))
+	f:close()
+	os.rename(tmp, path)
+end
+
+local function ensure_state(state)
+	if state._loaded then return end
+	state._undo_stack, state._redo_stack = load_state()
+	state._loaded = true
+end
+
 local function push_undo(state, entry)
+	ensure_state(state)
 	state._undo_stack = state._undo_stack or {}
 	state._redo_stack = {}
 	table.insert(state._undo_stack, entry)
 	if #state._undo_stack > MAX_HISTORY then
 		table.remove(state._undo_stack, 1)
 	end
+	save_state(state._undo_stack, state._redo_stack)
 end
 
 local pop_undo = ya.sync(function(state)
+	ensure_state(state)
 	state._undo_stack = state._undo_stack or {}
 	if #state._undo_stack == 0 then
 		return nil
 	end
-	return table.remove(state._undo_stack)
+	local v = table.remove(state._undo_stack)
+	save_state(state._undo_stack, state._redo_stack or {})
+	return v
 end)
 
 local push_undo_sync = ya.sync(function(state, entry, clear_redo)
+	ensure_state(state)
 	state._undo_stack = state._undo_stack or {}
 	if clear_redo then
 		state._redo_stack = {}
@@ -28,22 +182,28 @@ local push_undo_sync = ya.sync(function(state, entry, clear_redo)
 	if #state._undo_stack > MAX_HISTORY then
 		table.remove(state._undo_stack, 1)
 	end
+	save_state(state._undo_stack, state._redo_stack or {})
 end)
 
 local pop_redo = ya.sync(function(state)
+	ensure_state(state)
 	state._redo_stack = state._redo_stack or {}
 	if #state._redo_stack == 0 then
 		return nil
 	end
-	return table.remove(state._redo_stack)
+	local v = table.remove(state._redo_stack)
+	save_state(state._undo_stack or {}, state._redo_stack)
+	return v
 end)
 
 local push_redo_sync = ya.sync(function(state, entry)
+	ensure_state(state)
 	state._redo_stack = state._redo_stack or {}
 	table.insert(state._redo_stack, entry)
 	if #state._redo_stack > MAX_HISTORY then
 		table.remove(state._redo_stack, 1)
 	end
+	save_state(state._undo_stack or {}, state._redo_stack)
 end)
 
 local get_cwd = ya.sync(function()
@@ -531,6 +691,7 @@ function M:create()
 	if event ~= 1 or not value or value == "" then
 		return
 	end
+	value = tostring(value)
 
 	local cwd = Url(get_cwd())
 	local is_dir = value:sub(-1) == "/"
@@ -646,6 +807,9 @@ M._test = {
 	undo_entry = undo_entry,
 	redo_entry = redo_entry,
 	read_trash_info = read_trash_info,
+	load_state = load_state,
+	save_state = save_state,
+	state_file = state_file,
 }
 
 return M
