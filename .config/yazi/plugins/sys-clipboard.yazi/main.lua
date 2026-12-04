@@ -352,6 +352,16 @@ function M:paste()
 					goto continue
 				elseif choice == "rename" then
 					dest = self:unique_name(cwd_url, name)
+				elseif choice == "overwrite" then
+					-- remove first so overwrite replaces files and does not merge folders
+					local rm_ok, rm_err = fs.remove("file", dest_url)
+					if not rm_ok and existing.is_dir then
+						rm_ok, rm_err = fs.remove("dir_all", dest_url)
+					end
+					if not rm_ok then
+						table.insert(errors, name .. ": cannot overwrite: " .. tostring(rm_err))
+						goto continue
+					end
 				end
 			end
 
@@ -766,12 +776,22 @@ function M:paste_image()
 	local dest_url = cwd_url:join(filename)
 	local dest = tostring(dest_url)
 
-	if fs.cha(dest_url) then
+	local existing = fs.cha(dest_url)
+	if existing then
 		local choice = self:ask_conflict(filename, false)
 		if choice == "skip" then
 			return
 		elseif choice == "rename" then
 			dest = self:unique_name(cwd_url, filename)
+		elseif choice == "overwrite" then
+			-- remove first so overwrite replaces files and does not merge folders
+			local rm_ok, rm_err = fs.remove("file", dest_url)
+			if not rm_ok and existing.is_dir then
+				rm_ok, rm_err = fs.remove("dir_all", dest_url)
+			end
+			if not rm_ok then
+				return self:notify_error("Cannot overwrite: " .. tostring(rm_err))
+			end
 		end
 	end
 

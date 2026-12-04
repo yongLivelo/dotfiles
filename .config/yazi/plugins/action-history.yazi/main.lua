@@ -91,6 +91,229 @@ local function move_path(from, to)
 	return run_cmd("mv", { "--", from, to })
 end
 
+local function tmp_name(path)
+	return path .. ".ahswap"
+end
+
+local function plan_moves(items, from_key, to_key)
+	-- skip items already in the wanted state (idempotent retry after a partial failure)
+	local pending = {}
+	local seen = {}
+	for _, it in ipairs(items) do
+		local from = it[from_key]
+		local to = it[to_key]
+		local key = from .. "\0" .. to
+		if not seen[key] then
+			seen[key] = true
+			local tmp = tmp_name(from)
+			local from_exists = path_exists(from)
+			local to_exists = path_exists(to)
+			local tmp_exists = path_exists(tmp)
+			if from_exists then
+				-- stale temp from an interrupted run would block phase 1
+				if tmp_exists and to ~= tmp then
+					os.remove(tmp)
+					tmp_exists = false
+				end
+				pending[#pending + 1] = { from = from, to = to, tmp = tmp, phase1_done = false, to_exists = to_exists }
+			elseif to_exists then
+				-- already moved
+				if tmp_exists then os.remove(tmp) end
+			elseif tmp_exists then
+				-- phase 1 done, phase 2 pending
+				if to_exists then
+					-- ambiguous leftover; keep both
+					return nil, "Target already exists: " .. to
+				end
+				pending[#pending + 1] = { from = from, to = to, tmp = tmp, phase1_done = true }
+			else
+				return nil, "Source missing: " .. from
+			end
+		end
+	end
+
+	-- block real collisions before moving anything
+	local source_set = {}
+	for _, it in ipairs(pending) do
+		source_set[it.from] = true
+	end
+	local dest_set = {}
+	for _, it in ipairs(pending) do
+		if it.to ~= it.from then
+			if dest_set[it.to] then
+				return nil, "Target already exists: " .. it.to
+			end
+			dest_set[it.to] = true
+		end
+		if it.to_exists and not source_set[it.to] and it.to ~= it.from then
+			return nil, "Target already exists: " .. it.to
+		end
+	end
+	local has_collision = false
+	for _, it in ipairs(pending) do
+		if source_set[it.to] then
+			has_collision = true
+			break
+		end
+	end
+
+	local plan = {}
+	if has_collision then
+		for _, it in ipairs(pending) do
+			if not it.phase1_done and it.from ~= it.to then
+				if path_exists(it.tmp) and it.tmp ~= it.from then
+					return nil, "Target already exists: " .. it.tmp
+				end
+				plan[#plan + 1] = { from = it.from, to = it.tmp }
+			end
+		end
+		for _, it in ipairs(pending) do
+			local src = it.from
+			if it.from ~= it.to then
+				src = it.tmp
+			end
+			if it.phase1_done then
+				src = it.tmp
+			end
+			if src ~= it.to then
+				if path_exists(it.to) and not source_set[it.to] and it.to ~= src then
+					return nil, "Target already exists: " .. it.to
+				end
+				plan[#plan + 1] = { from = src, to = it.to }
+			end
+		end
+	else
+		for _, it in ipairs(pending) do
+			if it.from ~= it.to then
+				plan[#plan + 1] = { from = it.from, to = it.to }
+			end
+		end
+	end
+	return plan, nil
+end
+
+local function apply_moves(items, from_key, to_key)
+	local plan, err = plan_moves(items, from_key, to_key)
+	if not plan then
+		return false, err
+	end
+	local moved = 0
+	for _, it in ipairs(plan) do
+		local ok, move_err = move_path(it.from, it.to)
+		if not ok then
+			return false, move_err
+		end
+		if not it.from:find("%.ah%.%d+%.%d+$") then
+			moved = moved + 1
+		end
+	end
+	return true, moved
+end
+
+local function decode_trash_path(path)
+	return (path:gsub("%%(%x%x)", function(hex)
+		return string.char(tonumber(hex, 16))
+	end))
+end
+
+local function trash_info_dir()
+	local base = os.getenv("XDG_DATA_HOME")
+	if not base or base == "" then
+		local home = os.getenv("HOME") or ""
+		base = home .. "/.local/share"
+	end
+	return base .. "/Trash/info", base .. "/Trash/files"
+end
+
+local function read_trash_info(path)
+	local f = io.open(path, "r")
+	if not f then
+		return nil
+	end
+	local orig, date
+	for line in f:lines() do
+		local p = line:match("^Path=(.*)$")
+		if p then
+			orig = decode_trash_path(p)
+		end
+		local d = line:match("^DeletionDate=(.*)$")
+		if d then
+			date = d
+		end
+	end
+	f:close()
+	if orig and date then
+		return { path = orig, date = date }
+	end
+	return nil
+end
+
+local function restore_paths_from_trash(paths)
+	local wanted = {}
+	for _, p in ipairs(paths) do
+		wanted[p] = true
+	end
+
+	local info_dir, files_dir = trash_info_dir()
+	local matches = {}
+	local ok_ls, listing = run_cmd("ls", { "-1", info_dir })
+	if ok_ls and listing then
+		for name in tostring(listing):gmatch("[^\n]+") do
+			if name:match("%.trashinfo$") then
+				local info_path = info_dir .. "/" .. name
+				local info = read_trash_info(info_path)
+				if info and wanted[info.path] then
+					matches[#matches + 1] = {
+						orig = info.path,
+						date = info.date,
+						info = info_path,
+						file = files_dir .. "/" .. name:gsub("%.trashinfo$", ""),
+					}
+				end
+			end
+		end
+	end
+	table.sort(matches, function(a, b) return a.date > b.date end)
+
+	local restored = 0
+	local seen = {}
+	for _, m in ipairs(matches) do
+		if wanted[m.orig] and not seen[m.orig] then
+			seen[m.orig] = true
+			if path_exists(m.orig) then
+				-- destination exists: only safe to skip when there is no payload left to restore
+				if path_exists(m.file) then
+					return false, "Target already exists: " .. m.orig
+				end
+				os.remove(m.info)
+			else
+				if not path_exists(m.file) then
+					os.remove(m.info)
+				else
+					local parent = m.orig:match("^(.+)/[^/]+$")
+					if parent and parent ~= "" then
+						fs.create("dir_all", Url(parent))
+					end
+					local ok_mv, move_err = run_cmd("mv", { "--", m.file, m.orig })
+					if not ok_mv then
+						return false, move_err
+					end
+					os.remove(m.info)
+					restored = restored + 1
+				end
+			end
+		end
+	end
+
+	-- idempotent: path already present means this restore already happened
+	for _, p in ipairs(paths) do
+		if not path_exists(p) then
+			return false, "No matching trashed item found for: " .. p
+		end
+	end
+	return true, restored
+end
+
 local function trash_paths(paths)
 	local existing = {}
 	for _, p in ipairs(paths) do
@@ -110,14 +333,13 @@ end
 
 local function undo_entry(entry)
 	if entry.kind == "rename" or entry.kind == "move" then
-		local moved = 0
+		local items = {}
 		for i = #entry.items, 1, -1 do
-			local it = entry.items[i]
-			local ok, err = move_path(it.to, it.from)
-			if not ok then
-				return false, err
-			end
-			moved = moved + 1
+			items[#items + 1] = entry.items[i]
+		end
+		local ok, moved = apply_moves(items, "to", "from")
+		if not ok then
+			return false, moved
 		end
 		return true, string.format("Undid %s (%d item%s)", entry.kind, moved, moved == 1 and "" or "s")
 	elseif entry.kind == "create" or entry.kind == "paste" then
@@ -128,11 +350,11 @@ local function undo_entry(entry)
 		return true,
 			string.format("Undid %s (trashed %d item%s)", entry.kind, #entry.paths, #entry.paths == 1 and "" or "s")
 	elseif entry.kind == "trash" then
-		local ok, err = run_cmd("trash-undo", {})
+		local ok, restored = restore_paths_from_trash(entry.paths)
 		if not ok then
-			return false, err
+			return false, restored
 		end
-		return true, "Restored last trashed batch"
+		return true, string.format("Restored %d item%s", restored, restored == 1 and "" or "s")
 	elseif entry.kind == "delete" then
 		return false, "Permanent delete cannot be undone"
 	end
@@ -141,28 +363,23 @@ end
 
 local function redo_entry(entry)
 	if entry.kind == "rename" or entry.kind == "move" then
-		local moved = 0
-		for _, it in ipairs(entry.items) do
-			local ok, err = move_path(it.from, it.to)
-			if not ok then
-				return false, err
-			end
-			moved = moved + 1
+		local ok, moved = apply_moves(entry.items, "from", "to")
+		if not ok then
+			return false, moved
 		end
 		return true, string.format("Redid %s (%d item%s)", entry.kind, moved, moved == 1 and "" or "s")
 	elseif entry.kind == "create" or entry.kind == "paste" then
-		-- Undo trashed the created/pasted paths; redo restores them from trash.
-		local ok, err = run_cmd("trash-undo", {})
+		local ok, restored = restore_paths_from_trash(entry.paths)
 		if not ok then
-			return false, err
+			return false, restored
 		end
-		return true, string.format("Redid %s (%d item%s)", entry.kind, #entry.paths, #entry.paths == 1 and "" or "s")
+		return true, string.format("Redid %s (%d item%s)", entry.kind, restored, restored == 1 and "" or "s")
 	elseif entry.kind == "trash" then
-		local ok, err = run_cmd("trash-redo", {})
+		local ok, err = trash_paths(entry.paths)
 		if not ok then
 			return false, err
 		end
-		return true, "Re-trashed restored batch"
+		return true, "Re-trashed selected paths"
 	end
 	return false, "Nothing to redo for " .. tostring(entry.kind)
 end
@@ -188,6 +405,7 @@ function M:setup()
 			for _, it in ipairs(items) do
 				table.insert(list, { from = tostring(it.from), to = tostring(it.to) })
 			end
+			table.sort(list, function(a, b) return a.from < b.from end)
 			push_undo(self, { kind = "move", items = list })
 		end
 	end)
@@ -232,6 +450,8 @@ function M:setup()
 			for from, to in pairs(changes) do
 				table.insert(list, { from = tostring(from), to = tostring(to) })
 			end
+			-- deterministic order: handle chains/swaps predictably and idempotently
+			table.sort(list, function(a, b) return a.from < b.from end)
 			if #list > 0 then
 				push_undo(self, { kind = "rename", items = list })
 			end
@@ -369,5 +589,13 @@ function M:entry(job)
 		return notify("error", "Unknown history action: " .. tostring(action))
 	end
 end
+
+M._test = {
+	apply_moves = apply_moves,
+	plan_moves = plan_moves,
+	undo_entry = undo_entry,
+	redo_entry = redo_entry,
+	read_trash_info = read_trash_info,
+}
 
 return M
