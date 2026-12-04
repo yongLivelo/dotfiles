@@ -216,4 +216,4 @@ source .venv/bin/activate.fish
 
 ## 7. Tests
 
-Run `tests/trash.sh`, `tests/to_resolve.sh`, `tests/godot-nvim.sh`, and `tests/vscode-task-gen.sh` from the repo root.
+Run `tests/trash.sh`, `tests/to_resolve.sh`, `tests/godot-nvim.sh`, `tests/vscode-task-gen.sh`, `tests/yazi-plugins.sh`, and `tests/pre-commit.sh` from the repo root.
