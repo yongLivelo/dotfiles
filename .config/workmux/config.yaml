@@ -39,4 +39,10 @@ sidebar:
       - "#[fg=#a9b1d6]{secondary}#[default] {fill} #[fg=#9ece6a]{git_stats}#[default]"
 nerdfont: true
 
-agent: opencode
+agent: opencode # Changes what <agent> resolves to (default: claude)
+
+panes:
+  - command: <agent>
+    focus: true
+  - command: nvim
+    split: horizontal
