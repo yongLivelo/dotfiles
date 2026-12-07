@@ -20,7 +20,7 @@ timedatectl  # verify NTP service: active
 # Desktop, terminal, shell & essentials
 sudo pacman -Syu niri xwayland-satellite xdg-desktop-portal-gnome \
   xdg-desktop-portal-gtk noctalia kitty neovim tmux opencode openai-codex \
-  steam zoxide eza fzf fd git fish btop yazi stow docker kwallet bluez bluez-utils
+  steam zoxide eza fzf fd git fish btop yazi stow docker kwallet bluez bluez-utils openssh
 
 # Development & tools (stylua and shellcheck are used by the pre-commit hook)
 sudo pacman -S base-devel pacman-contrib github-cli lazygit keychain \
@@ -48,6 +48,12 @@ sudo usermod -aG docker $USER  # log out and back in to apply
 
 ```bash
 sudo systemctl enable --now bluetooth
+```
+
+### SSH server
+
+```bash
+sudo systemctl enable --now sshd.service
 ```
 
 ### AUR (`yay`)
@@ -124,7 +130,7 @@ git clone https://github.com/tmux-plugins/tpm ~/.tmux/plugins/tpm
 
 1. Log in once in each CLI: `opencode auth login`, `claude`, `agy`, `codex login`.
 2. All four share skills from `~/.agents/skills` and commands from `.agents/commands/`, open `$EDITOR` with `Ctrl-E`, scroll half a page with `Ctrl-Alt-U`/`Ctrl-Alt-D` (Neovim too), use Tokyo Night, and send a desktop notification when a turn finishes or needs input (see "AI agents" in `AGENTS.md` for where each setting lives).
-3. In Neovim, CodeCompanion chats with any of them over ACP: `<leader>ac` toggles the chat, `<leader>ah` picks the agent, `<leader>aa` (visual) adds the selection, `<leader>as` resumes a session (including ones started in the agent's own TUI) and `<leader>ad` deletes one.
+3. In Neovim, CodeCompanion chats with any of them over ACP: `<leader>ac` toggles the chat, `<leader>ah` picks the agent, `<leader>aa` (visual) adds the selection, `<leader>as` switches the chat pane to any session (pick the agent, then the session, including ones started in the agent's own TUI) and `<leader>ad` deletes one.
 4. agy and Codex rewrite their settings when you change a model, theme or trusted project, which replaces the stowed symlink; copy the change into the repo, delete the live file and restow.
 
 ### Yazi

@@ -54,50 +54,127 @@ local function run_resume(chat)
     :execute()
 end
 
--- An open, connected chat for this agent; with `unused`, only one with no message yet (e.g. the
--- one sesh opens), since `/resume` is only allowed before the first message.
-local function find_chat(name, unused)
-  for _, chat in ipairs(open_chats()) do
-    local conn = chat.acp_connection
-    local used = vim.iter(chat.messages or {}):any(function(m)
+-- A chat counts as used once it has sent a prompt or loaded a session (loaded history is
+-- rendered, not stored as messages); an unused chat only holds the empty session it connected with.
+local function is_used(chat)
+  return (chat.acp_connection and chat.acp_connection._loaded_session)
+    or vim.iter(chat.messages or {}):any(function(m)
       return m.role == "user" and m.content ~= ""
     end)
-    if chat.adapter.name == name and conn and conn:is_ready() and conn.session_id and not (unused and used) then
-      return chat
+end
+
+-- Every open chat whose agent session exists, by session id
+local function chats_by_session()
+  local by_session = {}
+  for _, chat in ipairs(open_chats()) do
+    local conn = chat.acp_connection
+    if conn and conn.session_id then
+      by_session[conn.session_id] = chat
+    end
+  end
+  return by_session
+end
+
+-- Codex is listed once logged in; its ChatGPT auth would otherwise start a browser login
+local function agent_available(name)
+  return name ~= "codex" or vim.uv.fs_stat(vim.fn.expand("~/.codex/auth.json")) ~= nil
+end
+
+-- the agent's own list, before patch_connection() filters it
+local function raw_session_list(conn)
+  local Connection = require("codecompanion.acp")
+  return (Connection._raw_session_list or Connection.session_list)(conn)
+end
+
+-- One session-less connection per agent, kept warm for listing sessions and handed to a new chat
+-- when one is needed, so switching never waits for an agent to start. Call from a coroutine.
+local listers = {}
+local function get_lister(name)
+  local conn = listers[name]
+    or require("codecompanion.acp").new({ adapter = require("codecompanion.adapters").resolve(name) })
+  listers[name] = conn
+  if conn:connect_and_authenticate() then
+    return conn
+  end
+  if listers[name] == conn then
+    listers[name] = nil
+  end
+end
+
+local function warm_listers()
+  for _, agent in ipairs(agents) do
+    if agent_available(agent.name) and not listers[agent.name] then
+      require("codecompanion.utils.async").sync(function()
+        local conn = get_lister(agent.name)
+        if conn then
+          raw_session_list(conn) -- an agent's first listing reads its store cold; do it now
+        end
+      end)()
     end
   end
 end
 
--- Open a chat for this agent and call on_ready(chat) once its session exists. `/resume` typed
--- before that falls back to CodeCompanion's own, empty, saved sessions. ACPConnected carries the
--- chat's buffer; ACPSessionPost (no buffer) follows when its session is created.
-local function open_chat_then(name, on_ready)
-  local group = vim.api.nvim_create_augroup("codecompanion_resume", { clear = true })
-  vim.api.nvim_create_autocmd("User", {
-    group = group,
-    pattern = "CodeCompanionACPConnected",
-    once = true,
-    callback = function(connected)
-      vim.api.nvim_create_autocmd("User", {
-        group = group,
-        pattern = "CodeCompanionACPSessionPost",
-        once = true,
-        callback = function()
-          vim.schedule(function()
-            local chat = require("codecompanion").buf_get_chat(connected.data.bufnr)
-            if chat then
-              on_ready(chat)
-            end
-          end)
-        end,
-      })
-    end,
-  })
-  vim.cmd("CodeCompanionChat adapter=" .. name)
+-- All agents' sessions for the current :pwd (newest first), skipping the empty session of an
+-- unused chat. Waits at most 5 s for a slow agent.
+local function collect_sessions(on_done)
+  local open = chats_by_session()
+  local items, pending, finished = {}, 0, false
+  local function finish()
+    if finished then
+      return
+    end
+    finished = true
+    table.sort(items, function(a, b)
+      return (a.session.updatedAt or "") > (b.session.updatedAt or "")
+    end)
+    vim.schedule(function()
+      on_done(items)
+    end)
+  end
+  for _, agent in ipairs(agents) do
+    if agent_available(agent.name) then
+      pending = pending + 1
+      require("codecompanion.utils.async").sync(function()
+        local conn = get_lister(agent.name)
+        for _, s in ipairs(conn and raw_session_list(conn) or {}) do
+          local chat = open[s.sessionId]
+          if not chat or is_used(chat) then
+            table.insert(items, { agent = agent, session = s, chat = chat })
+          end
+        end
+        pending = pending - 1
+        if pending == 0 then
+          finish()
+        end
+      end)()
+    end
+  end
+  if pending == 0 then
+    finish()
+  end
+  vim.defer_fn(finish, 5000)
 end
 
--- Load an already chosen session through `/resume`: its list is narrowed to that session (see
--- session_list below) and its picker answered once.
+-- Show a chat in the chat pane of this tab, swapping out whichever chat is there (like `}`), or
+-- open it if no chat is visible.
+local function show_chat(chat)
+  local registry = require("codecompanion.interactions.shared.registry")
+  local tab = vim.api.nvim_get_current_tabpage()
+  for _, other in ipairs(open_chats()) do
+    if other.ui:is_visible() and vim.api.nvim_win_get_tabpage(other.ui.winnr) == tab then
+      local win = other.ui.winnr
+      if other ~= chat then
+        registry.get(other.bufnr).hide({ keep_window = true })
+        registry.get(chat.bufnr).open({ winnr = win })
+      end
+      return vim.api.nvim_set_current_win(win)
+    end
+  end
+  registry.get(chat.bufnr).open()
+end
+
+-- Load an already chosen session through CodeCompanion's own `/resume`: its list is narrowed to
+-- that session (see patch_connection) and its picker answered once.
 local function resume_chosen(chat, session)
   chat.acp_connection._resume_only = session
   local select = vim.ui.select
@@ -111,40 +188,87 @@ local function resume_chosen(chat, session)
   run_resume(chat)
 end
 
--- Sessions listed are those of the current :pwd. Fastest path first:
---   1. an unused chat for the agent: resume right in it
---   2. a used chat for the agent: list through its connection at once, then open a new chat for
---      the chosen session (a used chat can't resume)
---   3. no chat for the agent: a new chat has to connect before anything can be listed
-local function resume_session()
-  pick_agent(function(name)
-    local unused = find_chat(name, true)
-    if unused then
-      if not unused.ui:is_visible() then
-        unused.ui:open()
+-- A chat to load a session into: an unused connected chat for that agent, else a new hidden chat
+-- that takes over the agent's warm lister connection (no new process, no wait).
+local function chat_for(agent_name, lister)
+  for _, chat in ipairs(open_chats()) do
+    local conn = chat.acp_connection
+    if chat.adapter.name == agent_name and conn and conn.session_id and not is_used(chat) then
+      return chat
+    end
+  end
+  local chat = require("codecompanion.interactions.chat").new({ adapter = agent_name, hidden = true })
+  if lister and lister:is_ready() then
+    listers[agent_name] = nil
+    lister.chat = chat
+    chat.acp_connection = lister
+    require("codecompanion.interactions.shared.watch").enable()
+  end
+  return chat
+end
+
+-- Open the chosen session in the chat pane: the chat it is already open in, or a chat that loads it.
+local function open_session(item)
+  if item.chat then
+    return show_chat(item.chat)
+  end
+  local chat = chat_for(item.agent.name, listers[item.agent.name])
+  show_chat(chat)
+  local function load()
+    resume_chosen(chat, item.session)
+    warm_listers() -- replace the lister this chat may have taken
+  end
+  if chat.acp_connection and chat.acp_connection.session_id then
+    return load()
+  end
+  -- a new chat gets its (empty) session right after it is created; load once it exists
+  vim.api.nvim_create_autocmd("User", {
+    pattern = "CodeCompanionACPSessionPost",
+    callback = function()
+      if chat.acp_connection and chat.acp_connection.session_id then
+        vim.schedule(load)
+        return true
       end
-      return run_resume(unused)
+    end,
+  })
+end
+
+-- Pick an agent (with its session count), then one of its sessions; "All agents" lists them together.
+local function switch_session()
+  collect_sessions(function(items)
+    if #items == 0 then
+      return vim.notify("No sessions for " .. vim.fn.getcwd(), vim.log.levels.INFO)
     end
-    local any = find_chat(name, false)
-    if not any then
-      return open_chat_then(name, run_resume)
+    local groups = { { label = "All agents", items = items } }
+    for _, agent in ipairs(agents) do
+      local mine = vim.tbl_filter(function(item)
+        return item.agent == agent
+      end, items)
+      if #mine > 0 then
+        table.insert(groups, { label = agent.label, items = mine, single = true })
+      end
     end
-    require("codecompanion.utils.async").sync(function()
-      local sessions = any.acp_connection:session_list()
-      vim.schedule(function()
-        if #sessions == 0 then
-          return vim.notify("No other sessions for " .. vim.fn.getcwd(), vim.log.levels.INFO)
+    vim.ui.select(groups, {
+      prompt = "Agent",
+      format_item = function(group)
+        return ("%s (%d)"):format(group.label, #group.items)
+      end,
+    }, function(group)
+      if not group then
+        return
+      end
+      vim.ui.select(group.items, {
+        prompt = group.label .. " sessions",
+        format_item = function(item)
+          local agent = group.single and "" or ("%-12s "):format(item.agent.label)
+          return agent .. format_session(item.session) .. (item.chat and "  ● open" or "")
+        end,
+      }, function(item)
+        if item then
+          open_session(item)
         end
-        vim.ui.select(sessions, { prompt = "Resume session", format_item = format_session }, function(s)
-          if s then
-            vim.notify("Opening " .. format_session(s) .. "…")
-            open_chat_then(name, function(chat)
-              resume_chosen(chat, s)
-            end)
-          end
-        end)
       end)
-    end)()
+    end)
   end)
 end
 
@@ -183,9 +307,10 @@ end
 -- Every chat creates an empty session as soon as it connects (the agent drops it again when the chat
 -- closes). Hide sessions that are open in any chat from the pickers, and when `/resume` (only allowed
 -- before the first message) loads another session, delete the chat's empty one, so resuming just switches.
-local function drop_empty_session_on_resume()
+local function patch_connection()
   local Connection = require("codecompanion.acp")
   local session_list = Connection.session_list
+  Connection._raw_session_list = session_list
   function Connection:session_list(opts)
     if self._resume_only then
       local only = self._resume_only
@@ -206,6 +331,7 @@ local function drop_empty_session_on_resume()
   function Connection:load_session(session_id, opts)
     local empty = self.session_id
     local ok = load_session(self, session_id, opts)
+    self._loaded_session = self._loaded_session or ok
     if ok and empty and empty ~= session_id and can_delete(self) then
       self:send_rpc_request({ method = "session/delete", params = { sessionId = empty } })
     end
@@ -280,7 +406,7 @@ return {
       { "<leader>aa", "<cmd>CodeCompanionChat Add<cr>", mode = "x", desc = "Add selection to AI chat" },
       { "<leader>an", "<cmd>CodeCompanionChat<cr>", desc = "New AI chat" },
       { "<leader>ah", new_chat_with_agent, desc = "New AI chat with agent…" },
-      { "<leader>as", resume_session, desc = "Resume AI session…" },
+      { "<leader>as", switch_session, desc = "Switch AI session…" },
       { "<leader>ad", delete_session, desc = "Delete AI session…" },
       { "<leader>ap", "<cmd>CodeCompanionActions<cr>", mode = { "n", "x" }, desc = "AI action palette" },
     },
@@ -334,10 +460,34 @@ return {
     },
     config = function(_, opts)
       require("codecompanion").setup(opts)
-      drop_empty_session_on_resume()
+      patch_connection()
     end,
     init = function()
       show_progress()
+      -- Quitting doesn't close chats, so the agent never drops an unused chat's empty session
+      -- (closing a chat does); delete those on the way out.
+      vim.api.nvim_create_autocmd("VimLeavePre", {
+        callback = function()
+          for _, chat in ipairs(open_chats()) do
+            local conn = chat.acp_connection
+            if conn and conn.session_id and conn:is_ready() and not is_used(chat) and can_delete(conn) then
+              pcall(conn.send_rpc_request, conn, {
+                method = "session/delete",
+                params = { sessionId = conn.session_id },
+                timeout = 1000,
+              })
+            end
+          end
+        end,
+      })
+      -- start the session listers once the first chat opens, so <leader>as never waits
+      vim.api.nvim_create_autocmd("User", {
+        pattern = "CodeCompanionChatOpened",
+        once = true,
+        callback = function()
+          vim.schedule(warm_listers)
+        end,
+      })
       -- Agents edit files on disk; reload open buffers (and gitsigns) when a turn finishes.
       vim.api.nvim_create_autocmd("User", {
         pattern = "CodeCompanionChatDone",
