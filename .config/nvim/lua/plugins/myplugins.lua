@@ -226,6 +226,8 @@ return {
       },
     },
   },
+  -- ANSI colors in plain buffers; loaded only by the tmux scrollback popup (.config/tmux/scrollback.sh)
+  { "m00qek/baleia.nvim", version = "*", lazy = true },
   {
     "pwntester/octo.nvim",
     keys = {

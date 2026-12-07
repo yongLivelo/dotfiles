@@ -48,7 +48,7 @@ stow --no-folding --delete .  # remove symlinks
 ## Notable non-defaults
 
 - Tmux prefix is `C-a` (not `C-b`); press `C-a C-a` to open the sesh+fzf session picker
-- In tmux, `prefix+w` opens the workmux menu (add/open/remove/close/dashboard/sidebar); `C-s` opens the workmux dashboard, `C-t` toggles the workmux sidebar, `C-a E` opens the pane's full scrollback as plain text in a read-only Neovim popup (`q` closes), and `C-a A` opens an AI CLI popup in the current directory
+- In tmux, `prefix+w` opens the workmux menu (add/open/remove/close/dashboard/sidebar); `C-s` opens the workmux dashboard, `C-t` toggles the workmux sidebar, `C-a E` opens the pane's full scrollback in a Neovim popup with its colors (baleia.nvim) and whole, searchable lines (`q` closes), and `C-a A` opens an AI CLI popup in the current directory
 - Tmux sets `allow-passthrough on` so Kitty graphics (`snacks.image`) and agent desktop notifications (OSC 99) reach the terminal
 - Outside tmux, Ctrl-A in fish also opens the sesh picker
 - In fish vi modes, `Ctrl-Y` runs `y` (yazi, auto-cd on exit) and `Ctrl-Z` runs zoxide's interactive `cdi` picker; both repaint the oh-my-posh prompt afterwards
