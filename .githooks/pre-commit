@@ -14,31 +14,36 @@ while IFS= read -r file; do
   esac
 done <<<"$staged"
 
+# Every check below reads the staged copy (git show :path), not the file on disk, so an
+# unstaged fix can't hide a broken version that is about to be committed.
+
 # Check Lua formatting (nvim uses its stylua.toml; yazi plugins use stylua defaults)
 if command -v stylua >/dev/null 2>&1; then
-  if printf '%s\n' "$staged" | grep -q '^\.config/nvim/.*\.lua$'; then
-    stylua --check .config/nvim/
-  fi
-  if printf '%s\n' "$staged" | grep -q '^\.config/yazi/.*\.lua$'; then
-    stylua --check .config/yazi/
-  fi
+  while IFS= read -r file; do
+    case "$file" in
+      .config/nvim/*.lua | .config/yazi/*.lua)
+        git show ":$file" | stylua --check --stdin-filepath "$file" - || {
+          printf 'pre-commit: stylua formatting differs: %s\n' "$file" >&2
+          exit 1
+        }
+        ;;
+    esac
+  done <<<"$staged"
 fi
 
 # Syntax-check staged shell and fish scripts; shellcheck bash/sh when it's installed
 while IFS= read -r file; do
   case "$file" in
-    *.fish)
-      fish -n "$file"
-      ;;
-    .local/bin/* | tests/*.sh | .githooks/* | .config/tmux/*.sh)
-      if head -n1 "$file" 2>/dev/null | grep -q 'fish'; then
-        fish -n "$file"
-      else
-        bash -n "$file"
-        if command -v shellcheck >/dev/null 2>&1; then
-          shellcheck -x "$file"
-        fi
-      fi
-      ;;
+    *.fish | .local/bin/* | tests/*.sh | .githooks/* | .config/tmux/*.sh) ;;
+    *) continue ;;
   esac
+  script=$(git show ":$file")
+  if [[ $file == *.fish || $(head -n1 <<<"$script") == *fish* ]]; then
+    fish -n <<<"$script"
+  else
+    bash -n <<<"$script"
+    if command -v shellcheck >/dev/null 2>&1; then
+      shellcheck -x - <<<"$script"
+    fi
+  fi
 done <<<"$staged"

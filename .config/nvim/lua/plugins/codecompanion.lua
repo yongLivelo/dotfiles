@@ -391,10 +391,12 @@ local function answer_elicitation(conn, msg)
         if text == nil then
           return reply({ action = "cancel" })
         end
-        if text ~= "" then
-          content[key] = (prop.type == "number" or prop.type == "integer") and tonumber(text) or text
-        elseif required[key] then
-          index = index - 1 -- required: ask again
+        local numeric = prop.type == "number" or prop.type == "integer"
+        local value = numeric and tonumber(text) or (not numeric and text) or nil
+        if text ~= "" and value ~= nil then
+          content[key] = value
+        elseif text ~= "" or required[key] then
+          index = index - 1 -- not a number, or required and empty: ask again
         end
         ask()
       end)
@@ -509,7 +511,8 @@ local function patch_connection()
   end
   local load_session = Connection.load_session
   function Connection:load_session(session_id, opts)
-    local empty = self.session_id
+    -- only the session a chat connected with is empty; a session it loaded before is real
+    local empty = not self._loaded_session and self.session_id
     local ok = load_session(self, session_id, opts)
     self._loaded_session = self._loaded_session or ok
     if ok and empty and empty ~= session_id and can_delete(self) then

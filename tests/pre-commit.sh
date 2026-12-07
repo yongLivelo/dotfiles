@@ -37,5 +37,11 @@ git commit -m bad >/dev/null 2>&1
 status=$?
 check 1 "$status" 'bad tmux shell script is rejected'
 
+# the staged copy is what gets committed: fixing only the file on disk must not pass the hook
+printf '#!/usr/bin/env bash\necho fixed\n' > .config/tmux/bad.sh
+git commit -m bad >/dev/null 2>&1
+status=$?
+check 1 "$status" 'broken staged script with an unstaged fix is rejected'
+
 [ "$fails" = 0 ] && echo "ok: pre-commit hook"
 exit "$fails"
