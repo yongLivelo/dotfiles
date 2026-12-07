@@ -35,7 +35,7 @@
 
 - [x] **Verification gate**: re-audited Section 1 and 4 (tests, stow, stylua, pre-commit hook, `:checkhealth`) and fixed what had drifted.
 - [x] **Adapters** (`.config/nvim/lua/plugins/codecompanion.lua`): `opencode acp` (default), `claude-agent-acp`, `agy acp` (custom adapter), `codex-acp`; each verified end to end except Codex, which needs `codex login` first.
-- [x] **Keymaps**: `<leader>ac` toggle chat, `<leader>aa` add selection, `<leader>an` new chat, `<leader>ah` new chat with a chosen agent, `<leader>ap` action palette; `ga` in the chat switches agent, `\` completes the agent's own commands/skills, `/resume` lists the agent's sessions (including TUI ones).
+- [x] **Keymaps**: `<leader>ac` toggle chat, `<leader>aa` add selection, `<leader>an` new chat, `<leader>ah` new chat with a chosen agent, `<leader>as` resume a session (including TUI ones; the chat's empty session is hidden and deleted, so it only switches), `<leader>ad` delete a session, `<leader>ap` action palette; `ga` in the chat switches agent, `/acp_session_options` changes model/mode, `\` completes the agent's own commands/skills; a spinner notification shows while the agent works.
 - [x] **Buffer sync**: `:checktime` after each finished turn so open buffers and gitsigns pick up agent edits.
 - [x] **Cleanup**: removed `opencode.nvim`; kept `C-a E` (scrollback, rewritten as `.config/tmux/scrollback.sh`) and `C-a A` (agent popup) because they are useful outside Neovim.
 
