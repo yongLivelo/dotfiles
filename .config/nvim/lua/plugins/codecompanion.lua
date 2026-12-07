@@ -21,6 +21,13 @@ local function pick_agent(on_pick)
   end)
 end
 
+-- Advertise form/url elicitation so agents ask their multiple-choice questions through
+-- answer_elicitation() (Claude even disables AskUserQuestion without it).
+local function with_questions(adapter)
+  adapter.parameters.clientCapabilities.elicitation = { form = vim.empty_dict(), url = vim.empty_dict() }
+  return adapter
+end
+
 local function new_chat_with_agent()
   pick_agent(function(name)
     vim.cmd("CodeCompanionChat adapter=" .. name)
@@ -304,6 +311,169 @@ local function delete_session()
   end)()
 end
 
+-- Answer an agent's `elicitation/create` (Claude's AskUserQuestion, OpenCode/agy/Codex questions) with
+-- popups: a select per choice field (multi-select loops until Done), an input for free text.
+-- `<key>_custom` fields (Claude's per-question "Other" box) are offered as "Type my own answer".
+local function answer_elicitation(conn, msg)
+  local params = msg.params or {}
+  local function reply(result)
+    conn:send_result(msg.id, result)
+  end
+  if params.mode == "url" then
+    return vim.ui.select(
+      { "Open " .. tostring(params.url), "Cancel" },
+      { prompt = params.message or "Agent" },
+      function(_, i)
+        if i == 1 then
+          vim.ui.open(params.url)
+        end
+        reply({ action = i == 1 and "accept" or "cancel" })
+      end
+    )
+  end
+
+  local schema = params.requestedSchema or {}
+  local props = schema.properties or {}
+  local required = {}
+  for _, key in ipairs(schema.required or {}) do
+    required[key] = true
+  end
+  local keys = vim.tbl_filter(function(key)
+    return not (key:match("_custom$") and props[key:gsub("_custom$", "")])
+  end, vim.tbl_keys(props))
+  local function natural(key) -- JSON object order is lost in Lua: question_2 before question_10
+    return (key:gsub("%d+", function(d)
+      return ("%08d"):format(tonumber(d))
+    end))
+  end
+  table.sort(keys, function(a, b)
+    return natural(a) < natural(b)
+  end)
+
+  local content, index = {}, 0
+  local ask
+  local function own_answer(key, value, on_done)
+    vim.ui.input({ prompt = "Your answer: " }, function(text)
+      if text and text ~= "" then
+        local custom = props[key .. "_custom"] and key .. "_custom"
+        content[custom or key] = text
+        if value ~= nil and custom then
+          content[key] = value
+        end
+      end
+      on_done()
+    end)
+  end
+  ask = function()
+    index = index + 1
+    local key = keys[index]
+    if not key then
+      return reply({ action = "accept", content = content })
+    end
+    local prop = props[key]
+    local prompt = (prop.title and prop.title ~= "Other" and prop.title .. ": " or "")
+      .. (prop.description or (#keys == 1 and params.message) or params.message or key)
+    local list = prop.type == "array" and prop.items or prop
+    local options = {}
+    for _, o in ipairs(list.oneOf or list.anyOf or {}) do
+      table.insert(options, { value = o.const, label = o.title or tostring(o.const), desc = o.description })
+    end
+    for _, v in ipairs(list.enum or {}) do
+      table.insert(options, { value = v, label = tostring(v) })
+    end
+    if prop.type == "boolean" then
+      options = { { value = true, label = "Yes" }, { value = false, label = "No" } }
+    end
+    local custom = props[key .. "_custom"] ~= nil
+
+    if #options == 0 then -- free text or number
+      return vim.ui.input({ prompt = prompt .. " " }, function(text)
+        if text == nil then
+          return reply({ action = "cancel" })
+        end
+        if text ~= "" then
+          content[key] = (prop.type == "number" or prop.type == "integer") and tonumber(text) or text
+        elseif required[key] then
+          index = index - 1 -- required: ask again
+        end
+        ask()
+      end)
+    end
+
+    local function label(o)
+      return o.label .. ((o.desc and o.desc ~= o.label) and ("  — " .. o.desc) or "")
+    end
+    if prop.type ~= "array" then
+      local items = vim.list_extend({}, options)
+      if custom then
+        table.insert(items, { own = true, label = "✎ Type my own answer" })
+      end
+      return vim.ui.select(items, { prompt = prompt, format_item = label }, function(choice)
+        if not choice then
+          return reply({ action = "cancel" })
+        end
+        if choice.own then
+          return own_answer(key, nil, ask)
+        end
+        content[key] = choice.value
+        ask()
+      end)
+    end
+
+    local picked = {}
+    local function pick()
+      local items = {}
+      for _, o in ipairs(options) do
+        table.insert(items, { option = o, label = (picked[o] and "[x] " or "[ ] ") .. o.label, desc = o.desc })
+      end
+      if custom then
+        table.insert(items, { own = true, label = "✎ Type my own answer" })
+      end
+      table.insert(items, { done = true, label = "✔ Done" })
+      vim.ui.select(items, { prompt = prompt .. " (pick several, then Done)", format_item = label }, function(choice)
+        if not choice then
+          return reply({ action = "cancel" })
+        end
+        if choice.option then
+          picked[choice.option] = not picked[choice.option] or nil
+          return pick()
+        end
+        local values = {}
+        for _, o in ipairs(options) do
+          if picked[o] then
+            table.insert(values, o.value)
+          end
+        end
+        content[key] = values
+        if choice.own then
+          return own_answer(key, values, ask)
+        end
+        ask()
+      end)
+    end
+    pick()
+  end
+  ask()
+end
+
+-- Esc twice (within a second) stops a running agent, like the agent TUIs; `q` still works too.
+local esc_pressed_at = 0
+local function esc_interrupt(chat)
+  if vim.fn.mode() == "i" then
+    vim.cmd("stopinsert")
+  end
+  if not (chat.current_request or chat.tool_orchestrator) then
+    return vim.cmd("nohlsearch")
+  end
+  local now = vim.uv.now()
+  if now - esc_pressed_at < 1000 then
+    esc_pressed_at = 0
+    return chat:stop()
+  end
+  esc_pressed_at = now
+  vim.notify("Press Esc again to stop " .. chat.adapter.formatted_name, vim.log.levels.INFO)
+end
+
 -- Every chat creates an empty session as soon as it connects (the agent drops it again when the chat
 -- closes). Hide sessions that are open in any chat from the pickers, and when `/resume` (only allowed
 -- before the first message) loads another session, delete the chat's empty one, so resuming just switches.
@@ -327,6 +497,16 @@ local function patch_connection()
       return not open[s.sessionId]
     end, session_list(self, opts))
   end
+  -- CodeCompanion drops requests it doesn't know (leaving the agent waiting); answer questions here
+  local handle = Connection.handle_incoming_request_or_notification
+  function Connection:handle_incoming_request_or_notification(msg)
+    if type(msg) == "table" and msg.method == "elicitation/create" and msg.id ~= nil then
+      return vim.schedule(function()
+        answer_elicitation(self, msg)
+      end)
+    end
+    return handle(self, msg)
+  end
   local load_session = Connection.load_session
   function Connection:load_session(session_id, opts)
     local empty = self.session_id
@@ -337,6 +517,21 @@ local function patch_connection()
     end
     return ok
   end
+end
+
+-- Lualine: agent and session of the chat in this tab (or the last chat), e.g. "󰚩 Claude Code · Fix the parser"
+local function chat_status()
+  local tab, shown = vim.api.nvim_get_current_tabpage(), nil
+  for _, chat in ipairs(open_chats()) do
+    if chat.ui:is_visible() and vim.api.nvim_win_get_tabpage(chat.ui.winnr) == tab then
+      shown = chat
+    end
+  end
+  shown = shown or (package.loaded["codecompanion"] and require("codecompanion").last_chat())
+  if not shown then
+    return ""
+  end
+  return ("󰚩 %s · %s"):format(shown.adapter.formatted_name, shown.title or "new session")
 end
 
 -- Spinner notification while an agent works on a prompt (from <C-s> until the reply ends).
@@ -414,16 +609,20 @@ return {
       adapters = {
         acp = {
           opts = { show_presets = false },
-          opencode = "opencode",
-          claude_code = "claude_code", -- `claude-agent-acp` reuses the `claude` login
+          opencode = function()
+            return with_questions(require("codecompanion.adapters").extend("opencode", {}))
+          end,
+          claude_code = function() -- `claude-agent-acp` reuses the `claude` login
+            return with_questions(require("codecompanion.adapters").extend("claude_code", {}))
+          end,
           codex = function()
-            return require("codecompanion.adapters").extend("codex", {
+            return with_questions(require("codecompanion.adapters").extend("codex", {
               defaults = { auth_method = "chat-gpt" }, -- the `codex` login; "api-key" uses OPENAI_API_KEY
-            })
+            }))
           end,
           agy = function()
             local helpers = require("codecompanion.adapters.acp.helpers")
-            return {
+            return with_questions({
               name = "agy",
               formatted_name = "Antigravity",
               type = "acp",
@@ -448,13 +647,24 @@ return {
                 },
                 request = { build_messages = helpers.build_messages },
               },
-            }
+            })
           end,
         },
         http = { opts = { show_presets = false } },
       },
+      -- prompt in its own split under the chat; the history above stays read-only
+      display = { chat = { input = { layout = "split" } } },
       interactions = {
-        chat = { adapter = "opencode" },
+        chat = {
+          adapter = "opencode",
+          keymaps = {
+            esc_interrupt = {
+              modes = { n = "<Esc>", i = "<Esc>" },
+              callback = esc_interrupt,
+              description = "Esc Esc stops the agent",
+            },
+          },
+        },
         inline = { adapter = "opencode" },
       },
     },
@@ -493,6 +703,17 @@ return {
         pattern = "CodeCompanionChatDone",
         callback = function()
           vim.cmd("silent! checktime")
+        end,
+      })
+    end,
+  },
+  {
+    "nvim-lualine/lualine.nvim",
+    opts = function(_, opts)
+      table.insert(opts.sections.lualine_x, 1, {
+        chat_status,
+        cond = function()
+          return chat_status() ~= ""
         end,
       })
     end,
