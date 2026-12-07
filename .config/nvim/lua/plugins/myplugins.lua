@@ -227,38 +227,6 @@ return {
     },
   },
   {
-    "nickjvandyke/opencode.nvim",
-    config = function()
-      vim.g.opencode_opts = {}
-
-      -- Recommended/example keymaps
-      vim.keymap.set({ "n", "x" }, "<C-o>", function()
-        require("opencode").ask("@this: ")
-      end, { desc = "Ask OpenCode…" })
-      local select_opencode = function()
-        require("opencode").select()
-      end
-      vim.keymap.set({ "n", "x" }, "<C-x>", select_opencode, { desc = "Select OpenCode…" })
-
-      -- obsidian.nvim sets a buffer-local <C-x> (decrement/embed scroll); re-apply ours after it
-      vim.api.nvim_create_autocmd("BufEnter", {
-        callback = function(ev)
-          vim.schedule(function()
-            if vim.api.nvim_buf_is_valid(ev.buf) and vim.b[ev.buf].obsidian_buffer then
-              vim.keymap.set("n", "<C-x>", select_opencode, { buffer = ev.buf, desc = "Select OpenCode…" })
-            end
-          end)
-        end,
-      })
-      vim.keymap.set({ "n", "x" }, "go", function()
-        return require("opencode").operator("@this")
-      end, { desc = "Send range to OpenCode", expr = true })
-      vim.keymap.set({ "n" }, "goo", function()
-        return require("opencode").operator("@this") .. "_"
-      end, { desc = "Send line to OpenCode", expr = true })
-    end,
-  },
-  {
     "pwntester/octo.nvim",
     keys = {
       { "<leader>gC", "<cmd>Octo pr create<cr>", desc = "Create PR (Octo)" },

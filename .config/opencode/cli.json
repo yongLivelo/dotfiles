@@ -15,5 +15,8 @@
     "thinking": "hide",
     "new_location": "inherit"
   },
-  "animations": true
+  "animations": true,
+  "attention": {
+    "notifications": true
+  }
 }

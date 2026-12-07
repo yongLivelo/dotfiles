@@ -1,6 +1,7 @@
 {
   "colorScheme": "tokyo night",
   "editorMode": "vim",
+  "model": "Gemini 4 Hydrogen (Medium)",
   "trustedWorkspaces": [
     "/home/julio",
     "/home/julio/dotfiles"

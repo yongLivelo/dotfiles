@@ -28,7 +28,7 @@ if status is-interactive
             bind -M $mode \cz 'cdi; functions -q omp_repaint_prompt && omp_repaint_prompt; commandline -f force-repaint'
         end
     end
-    fish_config theme choose "Tomorrow Night Bright"
+    fish_config theme choose tokyonight
 
     alias n nvim
     alias ls eza

@@ -1,0 +1,23 @@
+# Codex CLI user config. Skills are shared from ~/.agents/skills (Codex scans it natively).
+# Codex rewrites this file when you trust a project or pick a theme; if the symlink gets
+# replaced by a real file, copy it back into the repo and restow.
+
+# Desktop alert after each turn; Codex appends a JSON payload, which sh ignores as $1.
+notify = ["sh", "-c", "agent-notify Codex 'Turn finished'", "agent-notify"]
+
+[tui]
+# ~/.codex/themes/tokyonight.tmTheme (Tokyo Night "night", from tokyonight.nvim extras)
+theme = "tokyonight"
+screen_reader_detection_done = true
+
+# Ctrl-E opens $EDITOR like the other harnesses; End keeps "end of line" in the composer.
+[tui.keymap.global]
+open_external_editor = ["ctrl-e", "ctrl-g"]
+
+[tui.keymap.editor]
+move_line_end = ["end"]
+
+# Ctrl-Alt-U/D scroll half a page in the transcript pager (Ctrl-T), like the other harnesses
+[tui.keymap.pager]
+half_page_up = ["ctrl-alt-u", "ctrl-u"]
+half_page_down = ["ctrl-alt-d", "ctrl-d"]

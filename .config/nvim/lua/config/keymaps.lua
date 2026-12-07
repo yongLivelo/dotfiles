@@ -6,6 +6,10 @@ vim.keymap.set("n", "<C-c>", "<cmd>qa<cr>", { desc = "Quit Neovim" })
 vim.keymap.set("n", "<C-A-c>", "<cmd>q<cr>", { desc = "Quit Neovim" })
 vim.keymap.set({ "n", "i", "v" }, "<C-S-c>", "<cmd>wqa<cr>", { desc = "Save and quit" })
 
+-- same half-page scroll keys as the agent CLIs (OpenCode, Claude, agy, Codex)
+vim.keymap.set({ "n", "x" }, "<C-A-u>", "<C-u>", { remap = true, desc = "Scroll half page up" })
+vim.keymap.set({ "n", "x" }, "<C-A-d>", "<C-d>", { remap = true, desc = "Scroll half page down" })
+
 vim.keymap.set("t", "<C-h>", "<C-\\><C-n><C-w>h")
 vim.keymap.set("t", "<C-j>", "<C-\\><C-n><C-w>j")
 vim.keymap.set("t", "<C-k>", "<C-\\><C-n><C-w>k")

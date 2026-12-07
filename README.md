@@ -19,13 +19,13 @@ timedatectl  # verify NTP service: active
 ```bash
 # Desktop, terminal, shell & essentials
 sudo pacman -Syu niri xwayland-satellite xdg-desktop-portal-gnome \
-  xdg-desktop-portal-gtk noctalia kitty neovim tmux opencode \
+  xdg-desktop-portal-gtk noctalia kitty neovim tmux opencode openai-codex \
   steam zoxide eza fzf fd git fish btop yazi stow docker kwallet bluez bluez-utils
 
-# Development & tools
+# Development & tools (stylua and shellcheck are used by the pre-commit hook)
 sudo pacman -S base-devel pacman-contrib github-cli lazygit keychain \
   nodejs npm go rust zig clang jdk-openjdk uv dbeaver mariadb zed unzip zip\
-  texlive cairo pango python-matplotlib tk stylua
+  texlive cairo pango python-matplotlib tk stylua shellcheck
 
 # Media, fonts & desktop apps
 # ttf-jetbrains-mono-nerd supplies the Nerd Font icons used by the fish prompt
@@ -65,6 +65,9 @@ curl -s https://ohmyposh.dev/install.sh | bash -s
 # workmux
 curl -fsSL https://raw.githubusercontent.com/raine/workmux/main/scripts/install.sh | bash
 workmux setup  # install agent hooks/skills; rerun after adding another harness
+
+# ACP adapters so Neovim (CodeCompanion) can drive Claude Code and Codex; user prefix, no sudo
+npm i -g --prefix ~/.local @agentclientprotocol/claude-agent-acp @agentclientprotocol/codex-acp
 ```
 
 ## 3. Dotfiles (stow)
@@ -80,7 +83,7 @@ stow --no-folding .           # --restow to refresh, --delete to undo
 
 `--no-folding` links files, never a whole directory: without it, a fresh home gets `~/.local` as one symlink into the repo, and every program that writes there (Neovim plugins, the installers below) writes into git.
 
-`.stow-local-ignore` keeps `others/`, `tests/`, `.githooks/`, `dotfiles_development_todo_list.md`, and `development_dotfiles_todo_list.md` out of `$HOME`. `others/` (wallpapers, vimium theme) is tracked but not stowed; configs point at `~/dotfiles/others/` directly.
+`.stow-local-ignore` keeps `others/`, `tests/`, `.githooks/`, and `dotfiles_development_todo_list.md` out of `$HOME`. `others/` (wallpapers, vimium theme) is tracked but not stowed; configs point at `~/dotfiles/others/` directly.
 
 ## 4. Shell & Terminal
 
@@ -102,7 +105,7 @@ Install plugins (`C-a I` after cloning):
 git clone https://github.com/tmux-plugins/tpm ~/.tmux/plugins/tpm
 ```
 
-`extended-keys on` is set so modified keys (e.g. `Ctrl-Shift-C`) reach Neovim intact; in tmux `C-a E` opens pane scrollback in Neovim and `C-a A` opens an AI CLI popup in the current directory. In Neovim `Ctrl-C` (normal mode) quits, `Ctrl-Alt-C` quits without saving, `Ctrl-Shift-C` saves and quits, and `<leader>ay` (normal/visual) yanks `@relative/path#Lstart-Lend` to the system clipboard.
+`extended-keys on` is set so modified keys (e.g. `Ctrl-Shift-C`) reach Neovim intact, and `allow-passthrough on` lets Kitty images and agent notifications through; in tmux `C-a E` opens the pane's full scrollback as plain text in a read-only Neovim popup (`q` closes) and `C-a A` opens an AI CLI popup in the current directory. In Neovim `Ctrl-C` (normal mode) quits, `Ctrl-Alt-C` quits without saving, `Ctrl-Shift-C` saves and quits, and `<leader>ay` (normal/visual) yanks `@relative/path#Lstart-Lend` to the system clipboard.
 
 ### GUI-launched terminals
 
@@ -110,12 +113,12 @@ git clone https://github.com/tmux-plugins/tpm ~/.tmux/plugins/tpm
 
 ## 5. App Setup
 
-### OpenCode, Claude & Antigravity (`agy`)
+### AI agents: OpenCode, Claude Code, Antigravity (`agy`) & Codex
 
-1. Run `opencode auth login`.
-2. Claude Code settings (`workmux` status hooks) are stored in `.claude/settings.json`.
-3. `agy` is configured in `.gemini/antigravity-cli/` with Vim mode (`editorMode: "vim"`, `vimInsertFirst: true`) and `ctrl+e` bound to `edit.open_editor`.
-4. For in-editor queries, Neovim uses `nickjvandyke/opencode.nvim` (keymaps `<C-o>`, `<C-x>`, `go`, `goo`).
+1. Log in once in each CLI: `opencode auth login`, `claude`, `agy`, `codex login`.
+2. All four share skills from `~/.agents/skills` and commands from `.agents/commands/`, open `$EDITOR` with `Ctrl-E`, scroll half a page with `Ctrl-Alt-U`/`Ctrl-Alt-D` (Neovim too), use Tokyo Night, and send a desktop notification when a turn finishes or needs input (see "AI agents" in `AGENTS.md` for where each setting lives).
+3. In Neovim, CodeCompanion chats with any of them over ACP: `<leader>ac` toggles the chat, `<leader>ah` picks the agent, `<leader>aa` (visual) adds the selection; `/resume` in a new chat reopens a session started in the agent's own TUI.
+4. agy and Codex rewrite their settings when you change a model, theme or trusted project, which replaces the stowed symlink; copy the change into the repo, delete the live file and restow.
 
 ### Yazi
 
@@ -208,7 +211,7 @@ source .venv/bin/activate.fish
 4. Run standalone installers (oh-my-posh, workmux), run `workmux setup`, and set `chsh -s /usr/bin/fish` (§2, §4).
 5. Clone TPM and press `C-a I` in tmux (§4).
 6. Log in to Firefox sync.
-7. Configure OpenCode credentials (§5).
+7. Log in to OpenCode, Claude Code, agy and Codex, and install the ACP adapters (§2, §5).
 8. Authenticate GitHub CLI (`gh auth login`).
 9. Configure KDE Plasma settings (§5).
 10. Install Canva as an offline PWA (§5).

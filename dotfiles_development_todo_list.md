@@ -12,57 +12,31 @@
   - [x] Automatically generate a default filename or prompt for the target filename upon paste.
   - [x] Save the image directly to the active Yazi directory.
 
-## 2. Unified AI Harness Stow Package (`ai-harness/`)
+## 2. Unified AI Harness Config (`opencode` / `claude` / `agy` / `codex`)
 
-> **Goal:** Standardize skills, slash commands, keybindings, and desktop notifications across `opencode`, `claude`, and `agy` via GNU Stow so both the standalone CLIs and the custom Neovim ACP plugin share one canonical prompt/command library.
+> **Goal:** One shared skill/command library, the same editor key, desktop notifications and Tokyo Night theme across every agent CLI.
 
-- [ ] **Canonical Skills, Slash Commands & Notifications**
-  - [ ] Create `~/dotfiles/ai-harness/` for shared **skills** (`ponytail`, `superpowers`, ADAPT review templates) and **slash commands**, symlinked via GNU Stow to `~/.config/opencode/`, `~/.claude/`, and `~/.config/agy/`.
-  - [ ] Verify slash-command markdown files expose clean descriptions/arguments so the Neovim ACP plugin can auto-complete them on `/`.
-  - [ ] Standardize fallback TUI keybindings across `opencode`, `claude`, and `agy` (`Ctrl+p` / `Ctrl+n` history and menu navigation, Vi editing mode) for standalone terminal sessions.
-  - [ ] Configure desktop completion notifications (`notify-send` / terminal passthrough) across all three harnesses so you get alerted when a turn finishes or awaits approval (verify `libnotify` / `notify-send` works under Niri/Noctalia):
-    - [ ] **OpenCode (`~/.config/opencode/`):** Add a lightweight plugin (`plugins/notify.js` listening for `session.execution.succeeded` / `session.idle` and `permission.asked`, or `opencode-notification` in `opencode.json`) that triggers `notify-send`.
-    - [ ] **Claude Code (`~/.claude/settings.json`):** Add `Stop` and `Notification` command hooks running `notify-send` (and ensure `set -g allow-passthrough on` is set in `.tmux.conf` so Kitty OSC alerts pass through Tmux).
-    - [ ] **Antigravity CLI (`~/.gemini/antigravity-cli/settings.json`):** Enable `"notifications": true` (or configure a `Stop` hook in `~/.gemini/config/hooks.json` calling `notify-send`).
+- [x] **Shared Skills & Slash Commands**
+  - [x] Canonical skills live in `.agents/skills/<name>/SKILL.md` (stowed to `~/.agents/skills`): Codex and OpenCode read it natively, agy through `.gemini/config/skills.json`, Claude through per-skill symlinks in `.claude/skills/`.
+  - [x] Canonical commands live in `.agents/commands/*.md`, symlinked from `.claude/commands/` and `.config/opencode/commands/` (agy and Codex expose skills as slash commands instead).
+  - [x] Plugin-provided skills (superpowers, ponytail) stay installed per harness, not copied.
+- [x] **Keybindings**: `Ctrl-E` opens `$EDITOR` in all four (`cli.json` `prompt.editor`, agy `edit.open_editor`, `.claude/keybindings.json`, Codex `tui.keymap.global.open_external_editor`), and `Ctrl-Alt-U`/`Ctrl-Alt-D` scroll half a page in all four plus Neovim (OpenCode's default; Claude `Scroll`/`Transcript`, agy `navigation.half_page_*`, Codex transcript pager, nvim `keymaps.lua`); agy and OpenCode already use `Ctrl-P`/`Ctrl-N` for history/menus.
+- [x] **Desktop notifications** (turn finished / needs input):
+  - [x] OpenCode: built-in `attention.notifications` in `cli.json` (kitty OSC 99 through tmux `allow-passthrough on`, only when the terminal is unfocused).
+  - [x] Claude Code: `Stop` and `Notification` hooks call `agent-notify` next to the workmux hooks.
+  - [x] Antigravity: `desktop-notify` `Stop` hook in `.gemini/config/hooks.json`.
+  - [x] Codex: `notify` in `.codex/config.toml`.
+- [x] **Tokyo Night everywhere**: OpenCode `tokyonight`, agy `tokyo night`, Claude `custom:tokyonight` (`.claude/themes/tokyonight.json`), Codex `.codex/themes/tokyonight.tmTheme`, CodeCompanion via the Neovim colorscheme, fish syntax colors via `.config/fish/themes/tokyonight.theme`.
 
-- [x] **Legacy Tmux & Context Helpers (Superseded upon Section 3 completion)**
-  - [x] Added `<leader>ay` in LazyVim to yank `@relative/path#Lstart-Lend` to the system clipboard.
-  - [x] Configured `opencode.nvim` as an interim bridge (to be replaced in Section 3).
-  - [x] Added `C-a E` (pane capture) and `C-a a` (tmux AI popup) in `.tmux.conf` (to be retired once Section 3 passes verification).
+## 3. Neovim Agent Chat (CodeCompanion over ACP)
 
-## 3. Custom Neovim ACP Plugin (`opencode` / `claude` / `agy`)
+> **Goal:** Stay in Neovim: chat with `opencode`, `claude`, `agy` or `codex` in a Markdown buffer with full Vim motions, resume sessions started in the standalone TUIs, and review agent edits with gitsigns/lazygit/diffview. A hand-written ACP plugin was dropped in favour of `olimorris/codecompanion.nvim`.
 
-> **Goal:** Replace `opencode.nvim` and the two-pane Tmux AI split with a single, lightweight, self-contained Neovim Lua plugin speaking the Agent Client Protocol (ACP) over stdio JSON-RPC—providing a real Markdown chat buffer with full Vim scrollback, docked-by-default or floating persistent prompt drafting, cross-TUI session management, and seamless switching between `opencode`, `claude`, and `agy`.
->
-> **Detailed Blueprint:** See `custom_neovim_acp_plugin_architecture_execution_plan.md`.
-
-- [ ] **Multi-Agent Verification Gate (Prior Work & Git Diff Audit)**
-  - [ ] Double-check the previous agent's implementations in Section 1 (Yazi plugin) and Section 4 (Stow symlinks, `stylua` formatting, `.git/hooks/pre-commit`, and `:checkhealth`) before writing new plugin modules.
-  - [ ] Double-check `gitsigns.nvim` and `lazygit` configurations in Neovim (hunk navigation, diff previews, `autoread` / `:checktime` refresh behavior) to ensure AI file edits surface cleanly without regressions.
-
-- [ ] **Core ACP Stdio Transport & Harness Registry (`lua/acp_agent/acp.lua`)**
-  - [ ] Implement stdio JSON-RPC 2.0 client over `vim.system` supporting `opencode acp`, `agy acp`, and `claude-agent-acp` (with clean process lifecycle and `VimLeavePre` teardown).
-  - [ ] Support `initialize`, `session/new`, `session/list`, `session/load`, `session/prompt`, `session/cancel`, and `session/request_permission`.
-  - [ ] Add active harness switcher (`<leader>ah`) and fresh-session shortcut (`<leader>an`) across `opencode`, `claude`, and `agy` while preserving any unsent prompt draft.
-
-- [ ] **Cross-TUI & Neovim Session Management (`<leader>as`)**
-  - [ ] Implement session picker (`<leader>as` via `vim.ui.select`) querying ACP `session/list` (with local session-store fallback) filtered to the current project (`cwd`) so sessions started in standalone `opencode`, `claude`, or `agy` TUIs can be resumed inside Neovim—and vice versa.
-  - [ ] Replay historical `user_message_chunk`, `agent_message_chunk`, and `tool_call` blocks into `chat.lua` on `session/load`, while starting a fresh session (`session/new`) by default on startup or harness switch.
-
-- [ ] **Live Markdown Chat Buffer & Interactive Popups (`lua/acp_agent/chat.lua` + `ui.lua`)**
-  - [ ] Render streamed assistant responses, thinking/tool-call blocks, and command outputs into a read-only Markdown split (`filetype=markdown`, `modifiable=false`) with full Vim scrollback (`gg`/`G`, `/`, visual yank) and foldable tool blocks (`za`).
-  - [ ] Automatically open `vim.ui.select` (or `vim.ui.input` for open-ended prompts) whenever an agent sends a blocking mid-turn RPC request (`session/request_permission` or structured `AskUserQuestion` option lists) so execution never stalls silently.
-  - [ ] Emit a non-intrusive `vim.notify` alert on `stopReason: "end_turn"` (for conversational end-of-turn questions) without auto-stealing editor focus, and trigger `:checktime` after file-mutating tool calls so `gitsigns` and open buffers stay in sync.
-
-- [ ] **Dual-Mode Persistent Prompt (`docked` / `float`) & Slash-Command Completion (`lua/acp_agent/prompt.lua`)**
-  - [ ] Back the prompt with a persistent hidden Markdown scratch buffer (`bufhidden=hide`), defaulting to a fixed-height **docked** bottom split directly beneath the live ACP chat (`opts.prompt.layout = "docked"`, `<leader>ap` to toggle visibility, auto-opening chat if hidden).
-  - [ ] Add `<leader>aP` (plus buffer-local `gm` in Normal mode inside the prompt) to switch seamlessly between `docked` and `float` modes without losing draft text, and synchronize `<leader>ac` so hiding chat cleanly closes an attached docked prompt split.
-  - [ ] Add `<leader>aa` (Normal/Visual) to append `@relative/path#Lstart-Lend` into the persistent draft buffer without opening or clearing it.
-  - [ ] Wire `/` completion merging ACP `available_commands_update` with custom commands stowed in `ai-harness/`.
-
-- [ ] **Cleanup & Decommission Legacy Bridges**
-  - [ ] Remove `opencode.nvim` plugin spec once the custom ACP plugin passes end-to-end verification across all three harnesses.
-  - [ ] Remove superseded Tmux bindings (`C-a E`, `C-a a`) from `.tmux.conf` and verify zero keybind collisions.
+- [x] **Verification gate**: re-audited Section 1 and 4 (tests, stow, stylua, pre-commit hook, `:checkhealth`) and fixed what had drifted.
+- [x] **Adapters** (`.config/nvim/lua/plugins/codecompanion.lua`): `opencode acp` (default), `claude-agent-acp`, `agy acp` (custom adapter), `codex-acp`; each verified end to end except Codex, which needs `codex login` first.
+- [x] **Keymaps**: `<leader>ac` toggle chat, `<leader>aa` add selection, `<leader>an` new chat, `<leader>ah` new chat with a chosen agent, `<leader>ap` action palette; `ga` in the chat switches agent, `\` completes the agent's own commands/skills, `/resume` lists the agent's sessions (including TUI ones).
+- [x] **Buffer sync**: `:checktime` after each finished turn so open buffers and gitsigns pick up agent edits.
+- [x] **Cleanup**: removed `opencode.nvim`; kept `C-a E` (scrollback, rewritten as `.config/tmux/scrollback.sh`) and `C-a A` (agent popup) because they are useful outside Neovim.
 
 ## 4. Dotfiles Polish & Zero-Error Verification
 
@@ -83,6 +57,6 @@
 
 - [x] **Keybind Conflict, Git Hook & Script Validation (`dotfiles/.local/bin/*`)**
   - [x] Audit global and app-level keybindings (Niri, Tmux `C-a`, Neovim, Fish, Yazi) for collisions or dead mappings.
-  - [x] Add a `.git/hooks/pre-commit` check (and setup helper) that runs `shellcheck` on `.local/bin/*`, validates Lua formatting (`stylua --check`), and blocks accidental commits of local tokens or machine-specific state files.
+  - [x] `.githooks/pre-commit` blocks secret/state files, runs `stylua --check` on staged nvim and yazi Lua, and syntax-checks scripts (plus `shellcheck` when installed).
   - [x] Audit all scripts in `dotfiles/.local/bin/*`: remove redundant or unused scripts, fix bugs/hardcoded paths, and verify executable permissions and clean `shellcheck` output.
   - [x] Refactor `dotfiles/.local/bin/to_resolve` so it stream-copies video (`-c:v copy`) and converts only AAC audio tracks into DaVinci Resolve-compatible uncompressed PCM (`-c:a pcm_s16le` / `pcm_s24le` in a `.mov` container, skipping files without AAC audio), while preserving the `-d` flag to replace/delete the original file and live `ffmpeg` progress output.
