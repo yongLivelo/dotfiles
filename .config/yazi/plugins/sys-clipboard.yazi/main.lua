@@ -363,7 +363,13 @@ function M:paste()
 						backup = dest .. ".yazi-overwrite-bak-" .. tostring(n)
 					end
 					-- no-clobber move; also fail if source still exists (mv -n exits 0 on some systems)
-					local out = Command("sh"):arg({ "-c", '[ ! -e "$1" ] && [ ! -L "$1" ] && mv -- "$2" "$1" && [ ! -e "$2" ] && [ ! -L "$2" ]', "sh", backup, dest }):output()
+					local out = Command("sh"):arg({
+						"-c",
+						'[ ! -e "$1" ] && [ ! -L "$1" ] && mv -- "$2" "$1" && [ ! -e "$2" ] && [ ! -L "$2" ]',
+						"sh",
+						backup,
+						dest,
+					}):output()
 					local mv_ok = out and out.status and out.status.success
 					local mv_err = (out and out.stderr ~= "" and out.stderr) or "move failed"
 					if not mv_ok then
@@ -816,7 +822,13 @@ function M:paste_image()
 				backup = dest .. ".yazi-overwrite-bak-" .. tostring(n)
 			end
 			-- no-clobber move; also fail if source still exists (mv -n exits 0 on some systems)
-			local out = Command("sh"):arg({ "-c", '[ ! -e "$1" ] && [ ! -L "$1" ] && mv -- "$2" "$1" && [ ! -e "$2" ] && [ ! -L "$2" ]', "sh", backup, dest }):output()
+			local out = Command("sh"):arg({
+				"-c",
+				'[ ! -e "$1" ] && [ ! -L "$1" ] && mv -- "$2" "$1" && [ ! -e "$2" ] && [ ! -L "$2" ]',
+				"sh",
+				backup,
+				dest,
+			}):output()
 			local mv_ok = out and out.status and out.status.success
 			local mv_err = (out and out.stderr ~= "" and out.stderr) or "move failed"
 			if not mv_ok then
@@ -834,7 +846,9 @@ function M:paste_image()
 				restored = out and out.status and out.status.success
 			end
 			if not restored then
-				return self:notify_error("Image paste failed: " .. tostring(err) .. " (original left at " .. backup .. ")")
+				return self:notify_error(
+					"Image paste failed: " .. tostring(err) .. " (original left at " .. backup .. ")"
+				)
 			end
 		end
 		return self:notify_error("Image paste failed: " .. tostring(err))

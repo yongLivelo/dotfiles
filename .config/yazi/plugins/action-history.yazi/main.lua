@@ -26,12 +26,16 @@ local function json_encode(v)
 		local is_arr = (#v > 0) or next(v) == nil
 		if is_arr then
 			local out = {}
-			for i = 1, #v do out[#out + 1] = json_encode(v[i]) end
+			for i = 1, #v do
+				out[#out + 1] = json_encode(v[i])
+			end
 			return "[" .. table.concat(out, ",") .. "]"
 		end
 		local out = {}
 		local keys = {}
-		for k in pairs(v) do keys[#keys + 1] = k end
+		for k in pairs(v) do
+			keys[#keys + 1] = k
+		end
 		table.sort(keys)
 		for _, k in ipairs(keys) do
 			out[#out + 1] = json_encode(tostring(k)) .. ":" .. json_encode(v[k])
@@ -45,7 +49,11 @@ end
 
 local function json_decode(s)
 	local i = 1
-	local function skip() while s:sub(i, i):match("%s") do i = i + 1 end end
+	local function skip()
+		while s:sub(i, i):match("%s") do
+			i = i + 1
+		end
+	end
 	local function parse()
 		skip()
 		local c = s:sub(i, i)
@@ -54,14 +62,23 @@ local function json_decode(s)
 			local out = {}
 			while i <= #s do
 				local ch = s:sub(i, i)
-				if ch == '"' then i = i + 1 return table.concat(out) end
+				if ch == '"' then
+					i = i + 1
+					return table.concat(out)
+				end
 				if ch == "\\" then
 					local n = s:sub(i + 1, i + 1)
-					if n == '"' or n == "\\" then out[#out + 1] = n
-					elseif n == "n" then out[#out + 1] = "\n"
-					elseif n == "r" then out[#out + 1] = "\r"
-					elseif n == "t" then out[#out + 1] = "\t"
-					else out[#out + 1] = n end
+					if n == '"' or n == "\\" then
+						out[#out + 1] = n
+					elseif n == "n" then
+						out[#out + 1] = "\n"
+					elseif n == "r" then
+						out[#out + 1] = "\r"
+					elseif n == "t" then
+						out[#out + 1] = "\t"
+					else
+						out[#out + 1] = n
+					end
 					i = i + 2
 				else
 					out[#out + 1] = ch
@@ -73,44 +90,69 @@ local function json_decode(s)
 			i = i + 1
 			local obj = {}
 			skip()
-			if s:sub(i, i) == "}" then i = i + 1 return obj end
+			if s:sub(i, i) == "}" then
+				i = i + 1
+				return obj
+			end
 			while i <= #s do
 				local k = parse()
-				skip(); if s:sub(i, i) == ":" then i = i + 1 end
+				skip()
+				if s:sub(i, i) == ":" then
+					i = i + 1
+				end
 				local v = parse()
-				if k ~= nil then obj[k] = v end
+				if k ~= nil then
+					obj[k] = v
+				end
 				skip()
 				local d = s:sub(i, i)
 				i = i + 1
-				if d == "}" then break end
+				if d == "}" then
+					break
+				end
 			end
 			return obj
 		elseif c == "[" then
 			i = i + 1
 			local arr = {}
 			skip()
-			if s:sub(i, i) == "]" then i = i + 1 return arr end
+			if s:sub(i, i) == "]" then
+				i = i + 1
+				return arr
+			end
 			while i <= #s do
 				arr[#arr + 1] = parse()
 				skip()
 				local d = s:sub(i, i)
 				i = i + 1
-				if d == "]" then break end
+				if d == "]" then
+					break
+				end
 			end
 			return arr
-		elseif c == "t" then i = i + 4 return true
-		elseif c == "f" then i = i + 5 return false
-		elseif c == "n" then i = i + 4 return nil
+		elseif c == "t" then
+			i = i + 4
+			return true
+		elseif c == "f" then
+			i = i + 5
+			return false
+		elseif c == "n" then
+			i = i + 4
+			return nil
 		else
 			local j = i
-			while s:sub(j, j):match("[%-%d%.eE%+]") do j = j + 1 end
+			while s:sub(j, j):match("[%-%d%.eE%+]") do
+				j = j + 1
+			end
 			local num = tonumber(s:sub(i, j - 1))
 			i = j
 			return num
 		end
 	end
 	local ok, res = pcall(parse)
-	if ok then return res end
+	if ok then
+		return res
+	end
 	return nil
 end
 
@@ -120,32 +162,44 @@ end
 
 local function load_state()
 	local f = io.open(state_file(), "r")
-	if not f then return {}, {} end
+	if not f then
+		return {}, {}
+	end
 	local s = f:read("*a")
 	f:close()
 	local data = json_decode(s or "")
-	if type(data) ~= "table" then return {}, {} end
+	if type(data) ~= "table" then
+		return {}, {}
+	end
 	local undo = type(data.undo) == "table" and data.undo or {}
 	local redo = type(data.redo) == "table" and data.redo or {}
-	while #undo > MAX_HISTORY do table.remove(undo, 1) end
-	while #redo > MAX_HISTORY do table.remove(redo, 1) end
+	while #undo > MAX_HISTORY do
+		table.remove(undo, 1)
+	end
+	while #redo > MAX_HISTORY do
+		table.remove(redo, 1)
+	end
 	return undo, redo
 end
 
 local function save_state(undo_stack, redo_stack)
 	local dir = state_dir()
-	os.execute("mkdir -p " .. string.format('%q', dir))
+	os.execute("mkdir -p " .. string.format("%q", dir))
 	local path = state_file()
 	local tmp = path .. ".tmp"
 	local f = io.open(tmp, "w")
-	if not f then return end
+	if not f then
+		return
+	end
 	f:write(json_encode({ undo = undo_stack or {}, redo = redo_stack or {} }))
 	f:close()
 	os.rename(tmp, path)
 end
 
 local function ensure_state(state)
-	if state._loaded then return end
+	if state._loaded then
+		return
+	end
 	state._undo_stack, state._redo_stack = load_state()
 	state._loaded = true
 end
@@ -430,7 +484,10 @@ local function restore_paths_from_trash(paths)
 	-- idempotent: if everything is already there, nothing to restore
 	local missing = false
 	for _, p in ipairs(norm_paths) do
-		if not path_exists(p) then missing = true break end
+		if not path_exists(p) then
+			missing = true
+			break
+		end
 	end
 	if not missing and #norm_paths > 0 then
 		return true, 0
@@ -455,7 +512,9 @@ local function restore_paths_from_trash(paths)
 			end
 		end
 	end
-	table.sort(matches, function(a, b) return a.date > b.date end)
+	table.sort(matches, function(a, b)
+		return a.date > b.date
+	end)
 
 	local restored = 0
 	local seen = {}
@@ -615,7 +674,9 @@ function M:setup()
 			for _, it in ipairs(items) do
 				table.insert(list, { from = tostring(it.from), to = tostring(it.to) })
 			end
-			table.sort(list, function(a, b) return a.from < b.from end)
+			table.sort(list, function(a, b)
+				return a.from < b.from
+			end)
 			push_undo(self, { kind = "move", items = list })
 		end
 	end)
@@ -661,7 +722,9 @@ function M:setup()
 				table.insert(list, { from = tostring(from), to = tostring(to) })
 			end
 			-- deterministic order: handle chains/swaps predictably and idempotently
-			table.sort(list, function(a, b) return a.from < b.from end)
+			table.sort(list, function(a, b)
+				return a.from < b.from
+			end)
 			if #list > 0 then
 				push_undo(self, { kind = "rename", items = list })
 			end
