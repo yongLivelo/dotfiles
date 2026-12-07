@@ -17,9 +17,10 @@
 > **Goal:** One shared skill/command library, the same editor key, desktop notifications and Tokyo Night theme across every agent CLI.
 
 - [x] **Shared Skills & Slash Commands**
-  - [x] Canonical skills live in `.agents/skills/<name>/SKILL.md` (stowed to `~/.agents/skills`): Codex and OpenCode read it natively, agy through `.gemini/config/skills.json`, Claude through per-skill symlinks in `.claude/skills/`.
+  - [x] Canonical skills live in `.agents/skills/<name>/SKILL.md` (stowed to `~/.agents/skills`): Codex and OpenCode read it natively, Claude and agy through links made by `agent-skills-link` (agy's `skills.json` only takes absolute paths).
   - [x] Canonical commands live in `.agents/commands/*.md`, symlinked from `.claude/commands/` and `.config/opencode/commands/` (agy and Codex expose skills as slash commands instead).
   - [x] Plugin-provided skills (superpowers, ponytail) stay installed per harness, not copied.
+  - [x] Third-party skills in every harness: mattpocock/skills (engineering + productivity) and UI/UX Pro Max (`uipro init --ai universal --global`), installed into `~/.agents/skills` and linked by `agent-skills-link`.
 - [x] **Keybindings**: `Ctrl-E` opens `$EDITOR` in all four (`cli.json` `prompt.editor`, agy `edit.open_editor`, `.claude/keybindings.json`, Codex `tui.keymap.global.open_external_editor`), and `Ctrl-Alt-U`/`Ctrl-Alt-D` scroll half a page in all four plus Neovim (OpenCode's default; Claude `Scroll`/`Transcript`, agy `navigation.half_page_*`, Codex transcript pager, nvim `keymaps.lua`); agy and OpenCode already use `Ctrl-P`/`Ctrl-N` for history/menus.
 - [x] **Desktop notifications** (turn finished / needs input):
   - [x] OpenCode: built-in `attention.notifications` in `cli.json` (kitty OSC 99 through tmux `allow-passthrough on`, only when the terminal is unfocused).

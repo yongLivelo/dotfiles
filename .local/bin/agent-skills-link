@@ -1,0 +1,25 @@
+#!/bin/sh
+# Link every shared skill in ~/.agents/skills into the agents that don't read that folder:
+# Claude Code (~/.claude/skills) and agy (~/.gemini/config/skills; its skills.json needs an
+# absolute path, so a tracked config can't point here). OpenCode and Codex read ~/.agents/skills
+# directly. Run after adding, installing or removing a skill. Existing entries are left alone;
+# links to removed skills go.
+src=$HOME/.agents/skills
+
+link_into() { # <dir> [skill to skip]
+  mkdir -p "$1"
+  for dir in "$src"/*/; do
+    [ -d "$dir" ] || continue
+    name=$(basename "$dir")
+    [ "$name" = "${2-}" ] && continue
+    [ -e "$1/$name" ] || [ -L "$1/$name" ] || ln -s "$src/$name" "$1/$name"
+  done
+  for link in "$1"/*; do
+    [ -L "$link" ] && [ ! -e "$link" ] || continue
+    case $(readlink "$link") in "$src"/*) rm -f -- "$link" ;; esac
+  done
+}
+
+# mattpocock's code-review would shadow Claude Code's built-in /code-review
+link_into "$HOME/.claude/skills" code-review
+link_into "$HOME/.gemini/config/skills"

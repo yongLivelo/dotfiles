@@ -68,6 +68,13 @@ workmux setup  # install agent hooks/skills; rerun after adding another harness
 
 # ACP adapters so Neovim (CodeCompanion) can drive Claude Code and Codex; user prefix, no sudo
 npm i -g --prefix ~/.local @agentclientprotocol/claude-agent-acp @agentclientprotocol/codex-acp
+
+# Shared third-party skills for every agent (into ~/.agents/skills, not tracked in this repo)
+npm i -g --prefix ~/.local ui-ux-pro-max-cli
+(cd ~ && uipro init --ai universal --global)  # UI/UX Pro Max; rerun with --force to update
+git clone --depth 1 https://github.com/mattpocock/skills /tmp/mattpocock-skills
+cp -r /tmp/mattpocock-skills/skills/{engineering,productivity}/*/ ~/.agents/skills/ && rm -rf /tmp/mattpocock-skills
+agent-skills-link  # link them for Claude Code and agy; rerun after any skill change
 ```
 
 ## 3. Dotfiles (stow)
@@ -211,7 +218,7 @@ source .venv/bin/activate.fish
 4. Run standalone installers (oh-my-posh, workmux), run `workmux setup`, and set `chsh -s /usr/bin/fish` (§2, §4).
 5. Clone TPM and press `C-a I` in tmux (§4).
 6. Log in to Firefox sync.
-7. Log in to OpenCode, Claude Code, agy and Codex, and install the ACP adapters (§2, §5).
+7. Log in to OpenCode, Claude Code, agy and Codex, then install the ACP adapters and shared skills (§2, §5).
 8. Authenticate GitHub CLI (`gh auth login`).
 9. Configure KDE Plasma settings (§5).
 10. Install Canva as an offline PWA (§5).
