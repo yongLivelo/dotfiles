@@ -4,13 +4,11 @@ set -l cwd (pwd)
 tmux rename-window console
 tmux split-window -h -p 50 -c "$cwd"
 tmux new-window -n editor -c "$cwd"
-tmux split-window -h -p 50 -c "$cwd"
-tmux select-pane -t 1
+
+# Neovim only: restore the session, open the CodeCompanion chat beside it, keep focus on the code
+set -l nvim 'nvim -c "lua require[[persistence]].load()"'
 if test -f project.godot
-    tmux send-keys 'nvim -c "lua require[[persistence]].load()" -c GodotPin' C-m
-else
-    tmux send-keys 'nvim -c "lua require[[persistence]].load()"' C-m
+    set nvim "$nvim -c GodotPin"
 end
-tmux select-pane -t 2
-tmux send-keys "opencode -c" C-m
+tmux send-keys "$nvim -c 'CodeCompanionChat Toggle' -c 'wincmd p'" C-m
 tmux select-window -t ":editor"

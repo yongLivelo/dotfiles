@@ -52,7 +52,7 @@ stow --no-folding --delete .  # remove symlinks
 - Tmux sets `allow-passthrough on` so Kitty graphics (`snacks.image`) and agent desktop notifications (OSC 99) reach the terminal
 - Outside tmux, Ctrl-A in fish also opens the sesh picker
 - In fish vi modes, `Ctrl-Y` runs `y` (yazi, auto-cd on exit) and `Ctrl-Z` runs zoxide's interactive `cdi` picker; both repaint the oh-my-posh prompt afterwards
-- Sesh sessions are defined in `.config/sesh/sesh.toml`; window layouts are fish scripts in `.config/sesh/scripts/*.fish`
+- Sesh sessions are defined in `.config/sesh/sesh.toml`; window layouts are fish scripts in `.config/sesh/scripts/*.fish` (`general.fish`: a `console` window with two shells and an `editor` window running Neovim with the CodeCompanion chat open beside the restored session; agents in tmux panes come from workmux or `C-a A`)
 - Godot socket pinning lives in a virtual lazy.nvim spec at `.config/nvim/lua/plugins/godot.lua` (no repo, runs at startup); `options.lua` only sets `vim.g.root_spec`
 - `n` aliases `nvim`; `y` opens yazi and auto-cds on exit
 - `ls` aliases `eza`
