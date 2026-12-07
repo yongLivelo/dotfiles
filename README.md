@@ -81,6 +81,16 @@ npm i -g --prefix ~/.local ui-ux-pro-max-cli
 git clone --depth 1 https://github.com/mattpocock/skills /tmp/mattpocock-skills
 cp -r /tmp/mattpocock-skills/skills/{engineering,productivity}/*/ ~/.agents/skills/ && rm -rf /tmp/mattpocock-skills
 agent-skills-link  # link them for Claude Code and agy; rerun after any skill change
+
+# superpowers and ponytail in every harness (OpenCode: already in opencode.jsonc;
+# Claude/Codex configs already enable them, these commands fetch them)
+claude plugin marketplace add DietrichGebert/ponytail
+claude plugin install superpowers@claude-plugins-official
+claude plugin install ponytail@ponytail
+codex plugin marketplace add DietrichGebert/ponytail && codex plugin add ponytail@ponytail
+codex plugin marketplace add obra/superpowers && codex plugin add superpowers@superpowers-dev
+agy plugin install https://github.com/obra/superpowers
+agy plugin install https://github.com/DietrichGebert/ponytail
 ```
 
 ## 3. Dotfiles (stow)
@@ -129,7 +139,7 @@ git clone https://github.com/tmux-plugins/tpm ~/.tmux/plugins/tpm
 ### AI agents: OpenCode, Claude Code, Antigravity (`agy`) & Codex
 
 1. Log in once in each CLI: `opencode auth login`, `claude`, `agy`, `codex login`.
-2. All four share skills from `~/.agents/skills` and commands from `.agents/commands/`, open `$EDITOR` with `Ctrl-E`, scroll half a page with `Ctrl-Alt-U`/`Ctrl-Alt-D` (Neovim too), use Tokyo Night, and send a desktop notification when a turn finishes or needs input (see "AI agents" in `AGENTS.md` for where each setting lives).
+2. All four have the same skills (your own and mattpocock/UI-UX Pro Max from `~/.agents/skills`, superpowers and ponytail as plugins), open `$EDITOR` with `Ctrl-E`, scroll half a page with `Ctrl-Alt-U`/`Ctrl-Alt-D` (Neovim too), use Tokyo Night, and send a desktop notification when a turn finishes or needs input (see "AI agents" in `AGENTS.md` for where each setting lives).
 3. In Neovim, CodeCompanion chats with any of them over ACP: `<leader>ac` toggles the chat, `<leader>ah` picks the agent, `<leader>aa` (visual) adds the selection, `<leader>as` switches the chat pane to any session (pick the agent, then the session, including ones started in the agent's own TUI) and `<leader>ad` deletes one.
 4. agy and Codex rewrite their settings when you change a model, theme or trusted project, which replaces the stowed symlink; copy the change into the repo, delete the live file and restow.
 

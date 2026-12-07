@@ -21,3 +21,17 @@ move_line_end = ["end"]
 [tui.keymap.pager]
 half_page_up = ["ctrl-alt-u", "ctrl-u"]
 half_page_down = ["ctrl-alt-d", "ctrl-d"]
+
+[marketplaces.ponytail]
+source_type = "git"
+source = "https://github.com/DietrichGebert/ponytail.git"
+
+[marketplaces.superpowers-dev]
+source_type = "git"
+source = "https://github.com/obra/superpowers.git"
+
+[plugins."ponytail@ponytail"]
+enabled = true
+
+[plugins."superpowers@superpowers-dev"]
+enabled = true

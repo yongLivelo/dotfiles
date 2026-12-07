@@ -6,6 +6,22 @@ vim.keymap.set("n", "<C-c>", "<cmd>qa<cr>", { desc = "Quit Neovim" })
 vim.keymap.set("n", "<C-A-c>", "<cmd>q<cr>", { desc = "Quit Neovim" })
 vim.keymap.set({ "n", "i", "v" }, "<C-S-c>", "<cmd>wqa<cr>", { desc = "Save and quit" })
 
+-- <leader>uA toggles the tabline like LazyVim's, but stays hidden: bufferline re-shows it on every
+-- new buffer unless its auto show/hide is paused too
+Snacks.toggle({
+  name = "Tabline",
+  get = function()
+    return vim.o.showtabline ~= 0
+  end,
+  set = function(state)
+    local ok, bufferline = pcall(require, "bufferline.config")
+    if ok and bufferline.options then
+      bufferline.options.auto_toggle_bufferline = state
+    end
+    vim.o.showtabline = state and 2 or 0
+  end,
+}):map("<leader>uA")
+
 -- same half-page scroll keys as the agent CLIs (OpenCode, Claude, agy, Codex)
 vim.keymap.set({ "n", "x" }, "<C-A-u>", "<C-u>", { remap = true, desc = "Scroll half page up" })
 vim.keymap.set({ "n", "x" }, "<C-A-d>", "<C-d>", { remap = true, desc = "Scroll half page down" })
