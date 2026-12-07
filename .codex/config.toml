@@ -1,6 +1,6 @@
 # Codex CLI user config. Skills are shared from ~/.agents/skills (Codex scans it natively).
-# Codex rewrites this file when you trust a project or pick a theme; if the symlink gets
-# replaced by a real file, copy it back into the repo and restow.
+# Codex writes here through the symlink (plugins, trusted projects, /theme), so review those
+# changes as repo diffs; superpowers and ponytail below are installed with `codex plugin add`.
 
 # Desktop alert after each turn; Codex appends a JSON payload, which sh ignores as $1.
 notify = ["sh", "-c", "agent-notify Codex 'Turn finished'", "agent-notify"]

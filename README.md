@@ -141,7 +141,7 @@ git clone https://github.com/tmux-plugins/tpm ~/.tmux/plugins/tpm
 1. Log in once in each CLI: `opencode auth login`, `claude`, `agy`, `codex login`.
 2. All four have the same skills (your own and mattpocock/UI-UX Pro Max from `~/.agents/skills`, superpowers and ponytail as plugins), open `$EDITOR` with `Ctrl-E`, scroll half a page with `Ctrl-Alt-U`/`Ctrl-Alt-D` (Neovim too), use Tokyo Night, and send a desktop notification when a turn finishes or needs input (see "AI agents" in `AGENTS.md` for where each setting lives).
 3. In Neovim, CodeCompanion chats with any of them over ACP: `<leader>ac` toggles the chat, `<leader>ah` picks the agent, `<leader>aa` (visual) adds the selection, `<leader>as` switches the chat pane to any session (pick the agent, then the session, including ones started in the agent's own TUI) and `<leader>ad` deletes one.
-4. agy and Codex rewrite their settings when you change a model, theme or trusted project, which replaces the stowed symlink; copy the change into the repo, delete the live file and restow.
+4. agy replaces its stowed `settings.json` symlink when you change a setting such as the model; copy the change into the repo, delete the live file and restow. Codex and Claude write through their symlinks, so their changes just appear as repo diffs.
 
 ### Yazi
 
