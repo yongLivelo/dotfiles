@@ -27,11 +27,47 @@ local function new_chat_with_agent()
   end)
 end
 
--- `/resume` only lists the agent's sessions once the chat has connected (a few seconds after it
--- opens); typed earlier it falls back to CodeCompanion's own, empty, saved sessions. So open the
--- chat, wait until its session exists, then run `/resume` (sessions are those of the current :pwd).
+local function open_chats()
+  if not package.loaded["codecompanion"] then
+    return {}
+  end
+  return vim.tbl_map(function(entry)
+    return entry.chat
+  end, require("codecompanion.interactions.chat").buf_get_chat())
+end
+
+local function run_resume(chat)
+  require("codecompanion.interactions.chat.slash_commands.builtin.resume")
+    .new({ Chat = chat, config = require("codecompanion.config").interactions.chat.slash_commands.resume })
+    :execute()
+end
+
+-- An open chat for this agent that is connected but has no message yet (e.g. the one sesh opens)
+local function unused_chat(name)
+  for _, chat in ipairs(open_chats()) do
+    local conn = chat.acp_connection
+    local used = vim.iter(chat.messages or {}):any(function(m)
+      return m.role == "user" and m.content ~= ""
+    end)
+    if chat.adapter.name == name and conn and conn:is_ready() and conn.session_id and not used then
+      return chat
+    end
+  end
+end
+
+-- Resume in an unused chat for that agent if there is one, else in a new chat. `/resume` only
+-- lists the agent's sessions once the chat has connected (a few seconds after it opens); typed
+-- earlier it falls back to CodeCompanion's own, empty, saved sessions. So a new chat waits until
+-- its session exists. Sessions listed are those of the current :pwd.
 local function resume_session()
   pick_agent(function(name)
+    local chat = unused_chat(name)
+    if chat then
+      if not chat.ui:is_visible() then
+        chat.ui:open()
+      end
+      return run_resume(chat)
+    end
     local group = vim.api.nvim_create_augroup("codecompanion_resume", { clear = true })
     -- ACPConnected carries the chat's buffer; ACPSessionPost (no buffer) follows once its session exists
     vim.api.nvim_create_autocmd("User", {
@@ -45,11 +81,9 @@ local function resume_session()
           once = true,
           callback = function()
             vim.schedule(function()
-              local chat = require("codecompanion").buf_get_chat(connected.data.bufnr)
-              if chat then
-                require("codecompanion.interactions.chat.slash_commands.builtin.resume")
-                  .new({ Chat = chat, config = require("codecompanion.config").interactions.chat.slash_commands.resume })
-                  :execute()
+              local new_chat = require("codecompanion").buf_get_chat(connected.data.bufnr)
+              if new_chat then
+                run_resume(new_chat)
               end
             end)
           end,
@@ -103,15 +137,21 @@ local function delete_session()
   end)()
 end
 
--- A chat creates an empty session as soon as it connects, and `/resume` (only allowed before the
--- first message) then loads another one, leaving the empty one behind in the agent's session list.
--- Hide that session from the pickers and delete it once the resume succeeds, so resuming just switches.
+-- Every chat creates an empty session as soon as it connects (the agent drops it again when the chat
+-- closes). Hide sessions that are open in any chat from the pickers, and when `/resume` (only allowed
+-- before the first message) loads another session, delete the chat's empty one, so resuming just switches.
 local function drop_empty_session_on_resume()
   local Connection = require("codecompanion.acp")
   local session_list = Connection.session_list
   function Connection:session_list(opts)
+    local open = { [self.session_id or ""] = true }
+    for _, chat in ipairs(open_chats()) do
+      if chat.acp_connection and chat.acp_connection.session_id then
+        open[chat.acp_connection.session_id] = true
+      end
+    end
     return vim.tbl_filter(function(s)
-      return s.sessionId ~= self.session_id
+      return not open[s.sessionId]
     end, session_list(self, opts))
   end
   local load_session = Connection.load_session
