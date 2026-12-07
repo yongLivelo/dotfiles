@@ -1,6 +1,6 @@
 #!/bin/sh
 # agent-notify APP MESSAGE [DIR]: desktop alert when an AI agent finishes a turn or needs input.
-# Called from Claude/agy hooks, the OpenCode notify plugin and Codex `notify`; always exits 0
+# Called from the Claude and agy hooks and Codex `notify` (OpenCode has its own); always exits 0
 # so a missing notify-send or D-Bus session never breaks the agent.
 dir=${3:-$PWD}
 command -v notify-send >/dev/null 2>&1 &&
