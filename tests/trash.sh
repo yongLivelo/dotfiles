@@ -1,4 +1,5 @@
 #!/bin/bash
+# shellcheck disable=SC2012 # ls only lists our own fixed-format batch.* names
 
 # trash-undo / trash-redo round trip in a throwaway trash.
 # gio only trashes onto the home filesystem, so the work dir lives under $HOME.

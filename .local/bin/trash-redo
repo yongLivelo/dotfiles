@@ -1,4 +1,5 @@
 #!/bin/bash
+# shellcheck disable=SC2012 # ls only lists our own fixed-format batch.* names
 
 # Undo a trash-undo: trash the batch it restored last.
 # Repeat to walk forward again. State lives in $XDG_STATE_HOME/trash-redo.

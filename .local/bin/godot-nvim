@@ -1,4 +1,5 @@
 #!/bin/sh
+# shellcheck disable=SC3067 # test -O (owned by me) works in bash, dash and busybox sh
 # Godot external editor: open the script in the nvim instance registered for that project.
 # Each nvim registers its socket for its cwd in $XDG_RUNTIME_DIR/nvim-projects-<uid>/<sha256>.
 file=$(realpath -m -- "${1:-.}")

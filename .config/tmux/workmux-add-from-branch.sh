@@ -1,3 +1,5 @@
 #!/usr/bin/env bash
-branch=$(git branch -a --format="%(refname:short)" | fzf --reverse --prompt="Base branch > ")
+# Open a worktree for an existing local or remote branch (workmux checks it out, it does not branch off it)
+branch=$(git for-each-ref --format='%(refname:short)' --exclude='refs/remotes/*/HEAD' refs/heads refs/remotes |
+  fzf --reverse --prompt="Branch > ")
 [[ -n "$branch" ]] && workmux add "$branch"

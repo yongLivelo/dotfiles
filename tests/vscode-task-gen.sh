@@ -1,4 +1,5 @@
 #!/bin/bash
+# shellcheck disable=SC2016 # '${workspaceFolder}' is the literal value VS Code expects
 
 # vscode-task-gen: a typed working directory is used verbatim, a blank one
 # falls back to ${workspaceFolder}, an empty command is rejected, declining the

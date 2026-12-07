@@ -1,4 +1,5 @@
 #!/bin/bash
+# shellcheck disable=SC2012 # ls only lists our own fixed-format batch.* names
 
 # Restore the last delete batch (everything trashed in the same second).
 # Run again to walk further back. Home trash only; other mounts keep their own .Trash-*.

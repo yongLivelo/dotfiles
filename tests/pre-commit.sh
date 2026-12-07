@@ -21,7 +21,7 @@ if true
   echo nope
 FISH
 git add .config/sesh/scripts/bad.fish
-out=$(git commit -m bad 2>&1)
+git commit -m bad >/dev/null 2>&1
 status=$?
 check 1 "$status" 'bad fish in config dir is rejected'
 
@@ -33,7 +33,7 @@ if then
 fi
 SH
 git add .config/tmux/bad.sh
-out=$(git commit -m bad 2>&1)
+git commit -m bad >/dev/null 2>&1
 status=$?
 check 1 "$status" 'bad tmux shell script is rejected'
 
