@@ -876,6 +876,17 @@ local function patch_connection()
     show_queue(self.chat)
   end
 
+  -- the folder the agent works in: the cwd when its session was created or loaded (lualine)
+  local establish_session = Connection._establish_session
+  function Connection:_establish_session()
+    local cwd = vim.fn.getcwd()
+    local ok = establish_session(self)
+    if ok then
+      self._cwd = cwd
+    end
+    return ok
+  end
+
   local load_session = Connection.load_session
   function Connection:load_session(session_id, opts)
     -- only the session a chat connected with is empty; a session it loaded before is real
@@ -976,10 +987,16 @@ local function restore_chats(open_default)
   end
 end
 
--- Lualine: agent and session of the chat in this tab (or the last chat), e.g. "󰚩 Claude Code · Fix the parser"
+-- Lualine: agent, session and working folder of the chat in this tab (or the last chat),
+-- e.g. "󰚩 Claude Code · Fix the parser  󰉋 ~/dotfiles"
 local function chat_status()
   local chat = current_chat()
-  return chat and ("󰚩 %s · %s"):format(chat.adapter.formatted_name, chat.title or "new session") or ""
+  if not chat then
+    return ""
+  end
+  local cwd = chat.acp_connection and chat.acp_connection._cwd
+  local dir = cwd and ("  󰉋 %s"):format(vim.fn.fnamemodify(cwd, ":~")) or ""
+  return ("󰚩 %s · %s%s"):format(chat.adapter.formatted_name, chat.title or "new session", dir)
 end
 
 -- Spinner notification while an agent works on a prompt (from <C-s> until the reply ends), plus
