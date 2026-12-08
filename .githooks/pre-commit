@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-staged=$(git diff --cached --name-only --diff-filter=ACM)
+staged=$(git diff --cached --name-only --diff-filter=ACMR)
 [ -z "$staged" ] && exit 0
 
 # Block accidental state or secret files

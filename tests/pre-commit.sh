@@ -52,5 +52,16 @@ git commit -m bad >/dev/null 2>&1
 status=$?
 check 1 "$status" 'bad agent-bin script is rejected'
 
+# a rename is staged as "R": it must still be checked (renaming a file to .env must not sneak it in)
+git reset -q
+rm -rf .config/nvim/agent-bin
+printf 'KEY=1\na\nb\nc\n' > notes.txt
+git add notes.txt
+git commit -qm notes >/dev/null 2>&1
+git mv notes.txt prod.env
+git commit -m bad >/dev/null 2>&1
+status=$?
+check 1 "$status" 'file renamed to .env is rejected'
+
 [ "$fails" = 0 ] && echo "ok: pre-commit hook"
 exit "$fails"

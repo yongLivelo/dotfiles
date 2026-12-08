@@ -10,7 +10,9 @@ local function list_files(on_done)
   if cache.cwd == cwd and vim.uv.now() - cache.at < 10000 then
     return on_done(cache.files)
   end
-  vim.system({ "fd", "--type", "f", "--hidden", "--exclude", ".git" }, { cwd = cwd, text = true }, function(res)
+  -- capped: building a menu entry per file runs on the main loop (~4 s for the 400k files under ~)
+  local cmd = { "fd", "--type", "f", "--hidden", "--exclude", ".git", "--max-results", "10000" }
+  vim.system(cmd, { cwd = cwd, text = true }, function(res)
     local files = res.code == 0 and vim.split(res.stdout, "\n", { trimempty = true }) or {}
     cache = { cwd = cwd, at = vim.uv.now(), files = files }
     vim.schedule(function()

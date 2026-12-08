@@ -22,7 +22,8 @@ os.getenv = function(k)
   return real_getenv(k)
 end
 local calls, notes = {}, {}
-local fake = { ["trash-undo"] = "restored: some other file", ["trash-redo"] = "trashed: some other file", gio = "" }
+local gio_refuses = false
+local fake = { ["trash-undo"] = "restored: some other file", ["trash-redo"] = "trashed: some other file" }
 
 _G.ps = { sub = function() end }
 _G.cx = { active = { current = { cwd = work } } }
@@ -79,12 +80,31 @@ _G.Command = function(prog)
     return self
   end
   function t:output()
+    if self._prog == "gio" and self._args[1] == "trash" then -- a real move into the sandbox trash
+      table.insert(calls, "gio")
+      if gio_refuses then -- as gio does on /tmp: "Trashing on system internal mounts is not supported"
+        return { status = { success = false, code = 1 }, stdout = "", stderr = "not supported" }
+      end
+      local data = work .. "/xdg-data/Trash"
+      os.execute("mkdir -p " .. data .. "/info " .. data .. "/files")
+      for i = 3, #self._args do
+        local p = self._args[i]
+        local name = p:match("[^/]+$") .. "." .. tostring(math.random(1e9))
+        os.execute("mv " .. string.format("%q", p) .. " " .. string.format("%q", data .. "/files/" .. name))
+        local f = io.open(data .. "/info/" .. name .. ".trashinfo", "w")
+        f:write("[Trash Info]\nPath=" .. p .. "\nDeletionDate=" .. os.date("%Y-%m-%dT%H:%M:%S") .. "\n")
+        f:close()
+      end
+      return { status = { success = true, code = 0 }, stdout = "", stderr = "" }
+    end
     if fake[self._prog] then
       table.insert(calls, self._prog)
       return { status = { success = true, code = 0 }, stdout = fake[self._prog], stderr = '' }
     end
-    local cmd = string.format('%q', self._prog)
-    for _,a in ipairs(self._args) do cmd = cmd .. ' ' .. string.format('%q', tostring(a)) end
+    -- real shell quoting: %q would let the shell expand $ and ` in arguments (like a script for sh -c)
+    local function sq(v) return "'" .. tostring(v):gsub("'", "'\\''") .. "'" end
+    local cmd = sq(self._prog)
+    for _,a in ipairs(self._args) do cmd = cmd .. ' ' .. sq(a) end
     local f = io.popen(cmd .. ' 2>&1; echo "::__EXIT::$?::"', 'r')
     local out = f:read('*a') or ''
     f:close()
@@ -173,10 +193,16 @@ check(false, ok, "undo trash: missing item fails")
 ok = H.redo_entry({ kind = "paste", paths = { work .. "/gone2.txt" } })
 check(false, ok, "redo paste: missing item fails")
 check("", table.concat(calls, " "), "no fallback to trash-undo for a specific entry")
+-- redo of a trash whose files are gone (moved, deleted) fails; trash-redo would re-trash old files
+ok = H.redo_entry({ kind = "trash", paths = { work .. "/gone3.txt" } })
+check(false, ok, "redo trash: missing item fails")
+check("", table.concat(calls, " "), "no fallback to trash-redo for a specific entry")
 
 -- 8) a permanent delete can't be undone, but must not block the entries below it
+-- the history lives in the file (every yazi window reads it before each change)
 local function fresh_state(undo, redo)
-  _G.plugin_state = { _loaded = true, _undo_stack = undo, _redo_stack = redo or {} }
+  H.save_state(undo, redo or {})
+  _G.plugin_state = {}
   calls, notes = {}, {}
 end
 os.execute("rm -rf " .. work .. "/del && mkdir -p " .. work .. "/del")
@@ -200,6 +226,65 @@ fresh_state({}, {})
 M:undo()
 M:redo()
 check("trash-undo trash-redo", table.concat(calls, " "), "fallback undo is redone with trash-redo")
+
+-- 10) two yazi windows share one history: a change in one never drops the other's entries
+fresh_state({}, {})
+local window_a, window_b = {}, {}
+local function record(window, name)
+  _G.plugin_state = window
+  M:entry({ args = { action = "record", kind = "create", paths = work .. "/" .. name } })
+end
+record(window_a, "one")
+record(window_b, "two")
+record(window_a, "three")
+local undo = H.load_state()
+local recorded = {}
+for _, entry in ipairs(undo) do
+  table.insert(recorded, (entry.paths[1]:match("[^/]+$")))
+end
+check("one two three", table.concat(recorded, " "), "two windows: every entry kept, in order")
+-- a window remembers the text it wrote, so its next change parses nothing (the slow part)
+check(readf(H.state_file()), window_a._raw, "a window's own save needs no re-parse")
+
+-- 11) a paste that overwrote a file: undo trashes the copy and puts the original back, redo swaps
+-- them again (the record comes as sys-clipboard sends it)
+os.execute("rm -rf " .. work .. "/ow && mkdir -p " .. work .. "/ow")
+local dest, bak = work .. "/ow/x.txt", work .. "/ow/x.txt.yazi-overwrite-bak"
+writef(bak, "OLD")
+Command("gio"):arg({ "trash", "--", bak }):output() -- as sys-clipboard leaves it
+writef(dest, "NEW")
+fresh_state({}, {})
+M:entry({ args = { action = "record", kind = "paste", paths = dest, replaced = dest .. "\t" .. bak } })
+M:undo()
+check("OLD", readf(dest), "overwrite undo: original back in place")
+check(nil, readf(bak), "overwrite undo: no backup left")
+M:redo()
+check("NEW", readf(dest), "overwrite redo: copy back")
+check(nil, readf(bak), "overwrite redo: original in the trash again, not beside it")
+M:undo()
+check("OLD", readf(dest), "overwrite undo again: original back")
+
+-- 12) a drive gio won't trash on (/tmp): undo trashes into the drive's own .Trash-<uid>, as yazi's `d`
+-- does there, and restores from it; a failure there must not block the older entries
+local drive = work .. "/drive"
+os.execute("mkdir -p " .. drive)
+fake.stat = drive -- stands in for the drive's top, so the real /tmp trash is never touched
+gio_refuses = true
+local uidv = io.popen("id -u"):read("*l")
+writef(drive .. "/made.txt", "M")
+ok = H.undo_entry({ kind = "create", paths = { drive .. "/made.txt" } })
+check(true, ok, "drive trash: undo of a create works where gio refuses")
+check(nil, readf(drive .. "/made.txt"), "drive trash: file moved out")
+check("M", readf(drive .. "/.Trash-" .. uidv .. "/files/made.txt"), "drive trash: file in the drive's trash")
+ok = H.redo_entry({ kind = "create", paths = { drive .. "/made.txt" } })
+check("M", readf(drive .. "/made.txt"), "drive trash: redo restores it from there")
+-- a file yazi's own `d` trashed on that drive (absolute Path, as yazi writes it)
+os.execute("mkdir -p " .. drive .. "/.Trash-" .. uidv .. "/files " .. drive .. "/.Trash-" .. uidv .. "/info")
+writef(drive .. "/.Trash-" .. uidv .. "/files/del.txt", "D")
+writef(drive .. "/.Trash-" .. uidv .. "/info/del.txt.trashinfo", "[Trash Info]\nPath=" .. drive .. "/del.txt\nDeletionDate=2026-01-01T00:00:00\n")
+ok = H.undo_entry({ kind = "trash", paths = { drive .. "/del.txt" } })
+check("D", readf(drive .. "/del.txt"), "drive trash: undo of yazi's trash restores from the drive's trash")
+fake.stat, gio_refuses = nil, false
 
 os.execute("rm -rf " .. work)
 if fails == 0 then print("ok: yazi action-history") else os.exit(1) end

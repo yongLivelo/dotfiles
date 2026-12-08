@@ -1,4 +1,4 @@
-# clipboard.yazi
+# sys-clipboard.yazi
 
 Synchronize files between the Yazi file manager and your system clipboard. Supports both copy and paste on Linux desktops (this copy dropped upstream's macOS and Windows support).
 
@@ -16,77 +16,17 @@ Synchronize files between the Yazi file manager and your system clipboard. Suppo
 
 ## Installation
 
-Install the plugin via the package manager:
+Vendored in this repo (a modified copy of XYenon/clipboard.yazi, renamed `sys-clipboard`), not installed with `ya pkg`: `ya pkg add XYenon/clipboard` would install upstream without the changes below. The keys are bound in `.config/yazi/keymap.toml`: `y` / `x` yank and copy to the system clipboard, `<C-p>` pastes.
 
-```bash
-ya pkg add XYenon/clipboard
-```
+## Behaviour in this copy
 
-This clones the repository, adds it to `~/.config/yazi/package.toml`, and pins the current revision.
-
-## Usage
-
-Add shortcuts in `~/.config/yazi/keymap.toml`:
-
-```toml
-# Copy yanked files to the system clipboard
-[[mgr.prepend_keymap]]
-on  = "y"
-run = [ "yank", 'plugin clipboard -- --action=copy' ]
-desc = "Yank selected files (copy)"
-
-# Keep behaviour consistent with cut
-[[mgr.prepend_keymap]]
-on  = "x"
-run = [ "yank --cut", 'plugin clipboard -- --action=copy' ]
-desc = "Yank selected files (cut)"
-
-# Paste files from the system clipboard into the current directory
-[[mgr.prepend_keymap]]
-on  = "<C-p>"
-run = [ 'plugin clipboard -- --action=paste' ]
-desc = "Paste yanked system clipboard files"
-```
-
-## Optional arguments
-
-The plugin accepts the following boolean arguments:
-
-- `notify-unknown-display-server`
-  - Default `false`: silently exit when the Linux display server is unknown (useful for TTY or remote sessions).
-  - `true`: show a notification to warn that the operation is unavailable in the current session.
-- `disable-paste-notifications`
-  - Default `false`: show a notification to confirm a successful paste.
-  - `true`: no notification shown after a successful paste.
-
-Example invocations:
-
-```toml
-# Warn when the Linux display server is unknown (applies to copy and paste)
-[[mgr.prepend_keymap]]
-on  = "y"
-run = [ "yank", 'plugin clipboard -- --action=copy --notify-unknown-display-server' ]
-desc = "Yank selected files (copy)"
-
-# Skip the success notification after pasting
-[[mgr.prepend_keymap]]
-on  = "<C-p>"
-run = [ 'plugin clipboard -- --action=paste --disable-paste-notifications' ]
-desc = "Paste yanked system clipboard files"
-```
+- Without a Wayland or X11 session (a TTY, SSH), copy and paste do nothing, silently.
+- A successful paste shows a notification.
+- Pasted files and folders are copied with `cp -a -H`: a yanked symlink is copied as what it points to, symlinks inside a folder stay links, permissions and times are kept. A copy that fails partway removes what it made (and an overwritten original is put back).
+- A file or folder replaced by "overwrite" goes to the trash as `name.yazi-overwrite-bak` (`gio trash`) instead of being deleted; if trashing fails (no trash on that drive) it is kept next to the copy with a warning; the paste still counts as done.
+- Every paste is recorded for `action-history.yazi`, so `u` undoes it; after an overwrite, `u` also puts the replaced file back from the trash.
 
 ## Troubleshooting
 
-- **`Copy failed: xclip/wl-copy not found`**: install `xclip` for X11 or `wl-clipboard` (`wl-copy`) for Wayland.
-- **`Paste failed: xclip/wl-paste not found`**: install `xclip` for X11 or `wl-clipboard` (`wl-paste`) for Wayland.
-- **`Unknown display server`**: ensure Yazi runs in a Wayland or X11 session. Enable `notify-unknown-display-server` to surface a visible warning.
-
-## Development
-
-This repository uses [treefmt](https://github.com/numtide/treefmt) for formatting:
-
-```bash
-nix fmt
-```
-
-Feel free to open a PR to support more desktop environments.
+- **`Run command failed: …`** on copy or paste: install `wl-clipboard` (Wayland) or `xclip` (X11).
+- **Copy or paste does nothing**: ensure Yazi runs in a Wayland or X11 session.

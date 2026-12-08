@@ -1138,16 +1138,21 @@ local function continue_after_limit(chat, err)
   end
   local token = {}
   chat._limit_wait = token
+  local at = now + wait + 60
   vim.notify(
     ('%s hit its usage limit: "continue" goes out at %s unless you write in this chat first'):format(
       name,
-      os.date("%H:%M", now + wait + 60)
+      os.date("%H:%M", at)
     ),
     vim.log.levels.WARN
   )
-  vim.defer_fn(function()
+  local function check()
     if chat._limit_wait ~= token or not chat_by_bufnr(chat.bufnr) or chat.current_request then
       return -- you wrote in it, closed it, or it is busy
+    end
+    -- a timer stops while the laptop sleeps and the clock doesn't: wait a minute at a time
+    if os.time() < at then
+      return vim.defer_fn(check, math.min(at - os.time(), 60) * 1000)
     end
     chat._limit_wait = nil
     if chat.ui.input:get_prompt() ~= "" then
@@ -1155,7 +1160,8 @@ local function continue_after_limit(chat, err)
     end
     chat.ui.input:add_prompt("continue")
     chat:submit()
-  end, (wait + 60) * 1000)
+  end
+  vim.defer_fn(check, 60000)
 end
 
 local function esc_interrupt(chat)

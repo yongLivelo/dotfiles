@@ -2,8 +2,6 @@
 
 ---@class ClipboardJobArgs
 ---@field action string
----@field notify_unknown_display_server? boolean
----@field disable_paste_notifications? boolean
 
 ---@class ClipboardJob
 ---@field args ClipboardJobArgs
@@ -16,13 +14,6 @@
 
 ---@alias ClipboardDisplayServer "x11"|"wayland"|"unknown"
 ---@alias ClipboardConflictChoice "overwrite"|"rename"|"skip"
-
--- Yazi delivers a bare `--flag` as boolean true, and `--flag=value` as a string.
----@param value unknown
----@return boolean
-local function to_boolean(value)
-	return value == true or value == "true"
-end
 
 ---@param state table
 ---@return string[]
@@ -50,20 +41,12 @@ local get_cwd = ya.sync(function(state)
 	return tostring(cx.active.current.cwd)
 end)
 
----@class ClipboardPlugin
----@field notify_unknown_display_server boolean
----@field disable_paste_notifications boolean
-local M = {
-	notify_unknown_display_server = false,
-	disable_paste_notifications = false,
-}
+local M = {}
 
 ---@param job ClipboardJob
 ---@return nil
 function M:entry(job)
 	ya.dbg("Clipboard", "args", job.args)
-	self.notify_unknown_display_server = to_boolean(job.args.notify_unknown_display_server)
-	self.disable_paste_notifications = to_boolean(job.args.disable_paste_notifications)
 
 	if job.args.action == "copy" then
 		return self:copy()
@@ -88,10 +71,7 @@ function M:copy()
 
 	local cmd, err = self:copy_linux_cmd()
 	if err == "Unknown display server" then
-		ya.dbg("Clipboard", "Unknown display server detected")
-		if not self.notify_unknown_display_server then
-			return
-		end
+		return ya.dbg("Clipboard", "Unknown display server detected") -- no clipboard to copy to
 	end
 	if err then
 		ya.err("Clipboard", "Copy failed", err)
@@ -217,8 +197,8 @@ end
 ---@return nil
 function M:paste()
 	local paths, err = self:paste_linux()
-	if not self.notify_unknown_display_server and err == "Unknown display server" then
-		return
+	if err == "Unknown display server" then
+		return -- no clipboard to paste from
 	end
 	if err then
 		return self:notify_error("Paste failed: " .. err)
@@ -234,20 +214,22 @@ function M:paste()
 	local skipped = 0
 	local created_paths = {}
 	local errors = {}
+	local kept = {} -- pasted fine, but the replaced file couldn't go to the trash
+	local replaced = {} -- overwritten originals now in the trash, so undo can put them back
 	local apply_all = nil
 	for _, src in ipairs(paths) do
-		-- Match the last path component, accepting both / (Unix) and \ (Windows).
-		local name = src:match("[^\\/]+$")
+		-- a folder can come as ".../dir/": drop the slash before taking the name
+		-- compared as written (symlinked paths aren't resolved)
+		local source = src:gsub("/+$", "")
+		local name = source:match("[^/]+$")
 		if name then
 			local dest_url = cwd_url:join(name)
 			local dest = tostring(dest_url)
-			-- compared as written (symlinked paths aren't resolved)
-			local source = src:gsub("/+$", "")
 
 			local existing = fs.cha(dest_url)
 			local backup = nil
 			if dest:sub(1, #source + 1) == source .. "/" then
-				-- inside itself: copy_dir would list the new copy and copy it into itself without end
+				-- inside itself: the copy would land inside the folder being copied
 				table.insert(errors, name .. ": can't paste a folder into itself")
 				goto continue
 			elseif dest == source then
@@ -279,8 +261,11 @@ function M:paste()
 			if ok then
 				copied = copied + 1
 				table.insert(created_paths, dest)
-				if backup then
-					self:remove_path(backup)
+				local note = backup and self:trash_backup(backup)
+				if note then
+					table.insert(kept, name .. ": " .. note)
+				elseif backup then
+					table.insert(replaced, dest .. "\t" .. backup)
 				end
 			else
 				local msg = tostring(copy_err)
@@ -295,15 +280,10 @@ function M:paste()
 	end
 
 	if #created_paths > 0 then
-		ya.emit("plugin", {
-			"action-history",
-			"--action=record",
-			"--kind=paste",
-			"--paths=" .. table.concat(created_paths, "\n"),
-		})
+		self:record_paste(created_paths, replaced)
 	end
 
-	if not self.disable_paste_notifications and (copied > 0 or skipped > 0) then
+	if copied > 0 or skipped > 0 then
 		local parts = {}
 		if copied > 0 then
 			table.insert(parts, "Pasted " .. copied .. " file(s)")
@@ -317,6 +297,9 @@ function M:paste()
 			timeout = 3,
 			level = "info",
 		})
+	end
+	if #kept > 0 then
+		self:notify_warn(table.concat(kept, "\n"))
 	end
 	if #errors > 0 then
 		self:notify_error("Failed to paste:\n" .. table.concat(errors, "\n"))
@@ -412,6 +395,18 @@ function M:move_aside(dest)
 	return nil, (out and out.stderr ~= "" and out.stderr) or "move failed"
 end
 
+-- The overwritten original goes to the trash, not away for good: undo of the paste only trashes the
+-- copy. Returns nil when trashed, else a note saying where the original was kept.
+---@param backup string
+---@return string?
+function M:trash_backup(backup)
+	local out = Command("gio"):arg({ "trash", "--", backup }):output()
+	if out and out.status and out.status.success then
+		return nil
+	end
+	return "couldn't trash the replaced file, kept it at " .. backup
+end
+
 -- Put the original back after a failed write. The write may have left a partial file or folder at
 -- dest: remove it first, since a rename can't replace a non-empty folder (and mv would move the
 -- backup inside it). Returns "" when restored, else a note saying where the original is.
@@ -426,61 +421,31 @@ function M:restore(backup, dest)
 	return " (original left at " .. backup .. ")"
 end
 
+-- Shell prefix for writing a new path "$2": refuse anything already there (a dangling symlink too),
+-- so a failed write can safely remove what it left behind.
+local NEW_PATH_ONLY = 'if [ -e "$2" ] || [ -L "$2" ]; then echo "$2 already exists" >&2; exit 1; fi; '
+
+-- cp -a copies symlinks inside a folder as links (never follows one into a loop or a huge tree) and
+-- keeps permissions and times; -H follows the yanked path itself, so a yanked symlink (stow's are
+-- relative, ../../dotfiles/...) is copied as what it points to, not as a link that points nowhere
+-- from its new folder. A copy that fails partway removes its partial result.
 ---@param src string
 ---@param dest string
 ---@return boolean ok
 ---@return string? err
 function M:copy_path(src, dest)
-	local src_url = Url(src)
-	local dest_url = Url(dest)
-	local cha, err = fs.cha(src_url)
-	if not cha then
-		return false, "cannot stat: " .. tostring(err)
+	local out, err =
+		Command("sh")
+			:arg({ "-c", NEW_PATH_ONLY .. 'cp -a -H -- "$1" "$2" || { rm -rf -- "$2"; exit 1; }', "sh", src, dest })
+			:output()
+	if err then
+		return false, tostring(err)
 	end
-
-	if cha.is_dir then
-		return self:copy_dir(src_url, dest_url)
-	else
-		local ok, copy_err = fs.copy(src_url, dest_url)
-		if ok then
-			return true, nil
-		else
-			return false, tostring(copy_err)
-		end
+	if out.status.success then
+		return true, nil
 	end
-end
-
----@param src_url Url
----@param dest_url Url
----@return boolean ok
----@return string? err
-function M:copy_dir(src_url, dest_url)
-	local ok, err = fs.create("dir_all", dest_url)
-	if not ok then
-		return false, "mkdir failed: " .. tostring(err)
-	end
-
-	local entries, read_err = fs.read_dir(src_url, {})
-	if not entries then
-		return false, "read_dir failed: " .. tostring(read_err)
-	end
-
-	for _, entry in ipairs(entries) do
-		local child_dest = dest_url:join(entry.name)
-		if entry.cha.is_dir then
-			local ok, dir_err = self:copy_dir(entry.url, child_dest)
-			if not ok then
-				return false, dir_err
-			end
-		else
-			local ok, copy_err = fs.copy(entry.url, child_dest)
-			if not ok then
-				return false, tostring(copy_err)
-			end
-		end
-	end
-
-	return true, nil
+	local detail = (out.stderr or ""):gsub("%s+$", "")
+	return false, detail ~= "" and detail or "copy failed"
 end
 
 ---@return string[]? paths
@@ -616,10 +581,10 @@ end
 function M:save_clipboard_image(backend, mime, dest)
 	local cmd_str, args
 	if backend == "wayland" then
-		cmd_str = [[wl-paste -t "$1" > "$2"]]
+		cmd_str = NEW_PATH_ONLY .. [[wl-paste -t "$1" > "$2" || { rm -f -- "$2"; exit 1; }]]
 		args = { "-c", cmd_str, "--", mime, dest }
 	elseif backend == "x11" then
-		cmd_str = [[xclip -o -selection clipboard -t "$1" > "$2"]]
+		cmd_str = NEW_PATH_ONLY .. [[xclip -o -selection clipboard -t "$1" > "$2" || { rm -f -- "$2"; exit 1; }]]
 		args = { "-c", cmd_str, "--", mime, dest }
 	else
 		return false, "Unsupported image paste backend"
@@ -677,30 +642,42 @@ function M:paste_image()
 			"Image paste failed: " .. tostring(err) .. (backup and self:restore(backup, dest) or "")
 		)
 	end
-	if backup then
-		self:remove_path(backup)
+	local note = backup and self:trash_backup(backup)
+	if note then
+		self:notify_warn(filename .. ": " .. note)
 	end
 
-	ya.emit("plugin", {
-		"action-history",
-		"--action=record",
-		"--kind=paste",
-		"--paths=" .. dest,
+	self:record_paste({ dest }, (backup and not note) and { dest .. "\t" .. backup } or {})
+	ya.notify({
+		title = "Clipboard",
+		content = "Saved image: " .. (dest:match("[^/\\]+$") or filename),
+		timeout = 3,
+		level = "info",
 	})
-	if not self.disable_paste_notifications then
-		ya.notify({
-			title = "Clipboard",
-			content = "Saved image: " .. (dest:match("[^/\\]+$") or filename),
-			timeout = 3,
-			level = "info",
-		})
+end
+
+-- Put the pasted paths on action-history's undo stack. The plugin's own arguments go in one string
+-- (as after `--` in keymap.toml); given as separate items they would be options of the `plugin`
+-- action itself and never reach action-history. `replaced` lines are "dest<TAB>backup in the trash".
+---@param paths string[]
+---@param replaced string[]
+function M:record_paste(paths, replaced)
+	local args = "--action=record --kind=paste --paths=" .. ya.quote(table.concat(paths, "\n"))
+	if #replaced > 0 then
+		args = args .. " --replaced=" .. ya.quote(table.concat(replaced, "\n"))
 	end
+	ya.emit("plugin", { "action-history", args })
 end
 
 ---@param msg string
 ---@return nil
 function M:notify_error(msg)
 	ya.notify({ title = "Clipboard", content = msg, timeout = 6.5, level = "error" })
+end
+
+---@param msg string
+function M:notify_warn(msg)
+	ya.notify({ title = "Clipboard", content = msg, timeout = 6.5, level = "warn" })
 end
 
 return M

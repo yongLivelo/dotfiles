@@ -112,7 +112,7 @@ Install plugins (`C-a I` after cloning):
 git clone https://github.com/tmux-plugins/tpm ~/.tmux/plugins/tpm
 ```
 
-`extended-keys on` is set so modified keys (e.g. `Ctrl-Shift-C`) reach Neovim intact, and `allow-passthrough on` lets Kitty images and agent notifications through; in tmux `C-a E` opens the pane's full scrollback in a Neovim popup with its colors (baleia.nvim) and whole, searchable lines (`q` closes) and `C-a A` opens an AI CLI popup in the current directory. In Neovim `Ctrl-C` (normal mode) quits, `Ctrl-Alt-C` quits without saving, `Ctrl-Shift-C` saves and quits, and `<leader>ay` (normal/visual) yanks `@relative/path#Lstart-Lend` to the system clipboard.
+`extended-keys on` is set so modified keys (e.g. `Ctrl-Shift-C`) reach Neovim intact, and `allow-passthrough on` lets Kitty images and agent notifications through; in tmux `C-a E` opens the pane's full scrollback in a Neovim popup with its colors (baleia.nvim) and whole, searchable lines (`q` closes) and `C-a A` opens an AI CLI popup in the current directory. In Neovim `Ctrl-C` (normal mode) quits, `Ctrl-Alt-C` closes the window (`:q`, refuses on unsaved changes), `Ctrl-Shift-C` saves and quits, and `<leader>ay` (normal/visual) yanks `@relative/path#Lstart-Lend` to the system clipboard.
 
 ### GUI-launched terminals
 
@@ -171,8 +171,8 @@ Then:
 
 ### Yazi
 
-- `u`/`U` run unified undo/redo (`action-history.yazi`) across tracked file creation (`a`), rename, move, paste, and trash. With no history left, `u` falls back to `trash-undo` (and `U` can redo that); `U` with nothing to redo does nothing. A permanent delete (`D`) can't be undone: `u` says so once and moves on to the older entries.
-- `<C-p>` (`sys-clipboard.yazi`) pastes files or clipboard images (via `wl-paste` or `xclip`; Linux only) into the active directory; a folder pasted into itself is refused, and a file pasted where it came from is kept as `name (1)`.
+- `u`/`U` run unified undo/redo (`action-history.yazi`) across tracked file creation (`a`), rename, move, paste, and trash. With no history left, `u` falls back to `trash-undo` (and `U` can redo that); `U` with nothing to redo does nothing. A permanent delete (`D`) can't be undone: `u` says so once and moves on to the older entries. All yazi windows share one history (`~/.local/state/yazi-action-history/history.json`). On drives `gio` won't trash on (like `/tmp`), undo uses that drive's own `.Trash-<uid>`, as yazi's `d` does; `trash-undo` itself only handles the home trash.
+- `<C-p>` (`sys-clipboard.yazi`) pastes files or clipboard images (via `wl-paste` or `xclip`; Linux only) into the active directory; a folder pasted into itself is refused, and a file pasted where it came from is kept as `name (1)`. Copies are made with `cp -a -H` (a yanked symlink, like the ones stow makes, is copied as what it points to; symlinks inside a folder stay links); a paste that fails partway leaves nothing half-copied behind, and a file replaced by "overwrite" goes to the trash (as `name.yazi-overwrite-bak`); `u` trashes the pasted copy and puts that file back, `U` swaps them again.
 - `c` `a` `a` (`compress.yazi`) archives the selected files.
 
 ### Screenshots (niri + Satty)
