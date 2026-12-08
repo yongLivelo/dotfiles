@@ -1,0 +1,29 @@
+{
+  "mcpServers": {
+    "context7": {
+      "disabled": false,
+      "serverUrl": "https://mcp.context7.com/mcp"
+    },
+    "davinci-resolve": {
+      "args": [
+        "-c",
+        "exec \"$HOME/.local/share/davinci-resolve-mcp/venv/bin/python\" \"$HOME/.local/share/davinci-resolve-mcp/src/server.py\""
+      ],
+      "command": "sh",
+      "disabled": false,
+      "env": {
+        "PYTHONPATH": "/opt/resolve/Developer/Scripting/Modules",
+        "RESOLVE_SCRIPT_API": "/opt/resolve/Developer/Scripting",
+        "RESOLVE_SCRIPT_LIB": "/opt/resolve/libs/Fusion/fusionscript.so"
+      }
+    },
+    "playwright": {
+      "args": [
+        "-y",
+        "@playwright/mcp@latest"
+      ],
+      "command": "npx",
+      "disabled": false
+    }
+  }
+}

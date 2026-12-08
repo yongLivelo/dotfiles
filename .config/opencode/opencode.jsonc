@@ -5,4 +5,22 @@
     "superpowers@git+https://github.com/obra/superpowers.git#22f0b463e7a5e579904dd6211a520321035526f7",
     "@dietrichgebert/ponytail@5.3.3",
   ],
+  // Same three MCP servers as the other agents; sh expands $HOME for Resolve's venv (see README).
+  "mcp": {
+    "context7": { "type": "remote", "url": "https://mcp.context7.com/mcp" },
+    "playwright": { "type": "local", "command": ["npx", "-y", "@playwright/mcp@latest"] },
+    "davinci-resolve": {
+      "type": "local",
+      "command": [
+        "sh",
+        "-c",
+        "exec \"$HOME/.local/share/davinci-resolve-mcp/venv/bin/python\" \"$HOME/.local/share/davinci-resolve-mcp/src/server.py\"",
+      ],
+      "environment": {
+        "RESOLVE_SCRIPT_API": "/opt/resolve/Developer/Scripting",
+        "RESOLVE_SCRIPT_LIB": "/opt/resolve/libs/Fusion/fusionscript.so",
+        "PYTHONPATH": "/opt/resolve/Developer/Scripting/Modules",
+      },
+    },
+  },
 }

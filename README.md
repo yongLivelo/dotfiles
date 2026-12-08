@@ -122,7 +122,7 @@ git clone https://github.com/tmux-plugins/tpm ~/.tmux/plugins/tpm
 
 ### AI agents: OpenCode, Claude Code, Antigravity (`agy`) & Codex
 
-On a new machine, after stow (§3), run these once and in this order. Stow alone already gives every agent your own skills (`/push`, `socratic-tutor` in `~/.agents/skills`), the global rules, keybindings, themes, notification hooks and the list of plugins to enable; these steps add what is not in the repo. Nothing is linked automatically after that: rerun `agent-skills-link` whenever you add or remove a skill. No MCP servers are configured in this repo, so there is nothing to set up for MCP.
+On a new machine, after stow (§3), run these once and in this order. Stow alone already gives every agent your own skills (`/push`, `socratic-tutor` in `~/.agents/skills`), the global rules, keybindings, themes, notification hooks and the list of plugins to enable; these steps add what is not in the repo. Nothing is linked automatically after that: rerun `agent-skills-link` whenever you add or remove a skill. All four get the same MCP servers (Context7, Playwright with your installed Chrome, DaVinci Resolve); OpenCode, agy and Codex read them from the repo, Claude and Resolve's Python env need step 5.
 
 ```bash
 # 1. log in to each agent
@@ -151,6 +151,15 @@ agy plugin install https://github.com/DietrichGebert/ponytail
 #    stow links): check the diff and keep the agent-notify entries and the AGENT_NOTIFY guards
 workmux setup
 git -C ~/dotfiles diff
+
+# 5. MCP: Resolve's Python env in ~/.local/share/davinci-resolve-mcp (writes no agent configs),
+#    then the servers for Claude, which keeps them in ~/.claude.json (not in the repo)
+npx davinci-resolve-mcp setup --clients manual --update-policy never
+claude mcp add -s user -t http context7 https://mcp.context7.com/mcp
+claude mcp add -s user playwright -- npx -y @playwright/mcp@latest
+claude mcp add -s user davinci-resolve -e RESOLVE_SCRIPT_API=/opt/resolve/Developer/Scripting \
+  -e RESOLVE_SCRIPT_LIB=/opt/resolve/libs/Fusion/fusionscript.so -e PYTHONPATH=/opt/resolve/Developer/Scripting/Modules \
+  -- sh -c 'exec "$HOME/.local/share/davinci-resolve-mcp/venv/bin/python" "$HOME/.local/share/davinci-resolve-mcp/src/server.py"'
 ```
 
 Then:
@@ -223,11 +232,7 @@ sudo perl -pi -e 's/\x74\x11\x48\x8B\x45\xC8\x8B\x55\xFC\x89\x50\x58\xB8\x00\x00
 sudo perl -0777 -pi -e 's/(\x40\x84\xED)\x74(.\xBF\x16\x00\x00\x00\xBE.\x01\x00\x00\xE8)/$1\x75$2/g' bin/resolve
 ```
 
-Set up the Resolve MCP server (for external scripting) with:
-
-```bash
-npx davinci-resolve-mcp setup
-```
+The Resolve MCP server is set up with the other agents' MCP servers (AI agents, step 5). Agents reach Resolve only while it is open with Preferences → System → General → **External scripting using: Local**.
 
 Before importing media, run `.local/bin/to_resolve [-d]` to stream-copy video and convert any audio Resolve can't decode (AAC, Opus, Vorbis, MP3…) to PCM (`.mov`, `.mkv` for AV1/VP9 video, `.wav` for audio-only; files already PCM are skipped). It works on the whole current folder; it refuses a filename argument and skips symlinks so their targets stay untouched.
 
