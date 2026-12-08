@@ -218,23 +218,18 @@ local function current_chat()
   return package.loaded["codecompanion"] and require("codecompanion").last_chat() or nil
 end
 
--- Agent bar: the open chats in a bar on the chat window, numbered for <leader>a1..9 (oldest first),
--- the shown one highlighted and ● on those still working; <C-^> in a chat flips to the previous one.
-local function numbered_chats()
+-- Agent bar: with two or more chats open, a bar on the chat window lists them (oldest first), the
+-- shown one highlighted and ● on those still working; <C-^> in a chat flips to the previous one.
+function _G.codecompanion_agent_bar()
+  local shown = vim.api.nvim_win_get_buf(vim.g.statusline_winid or 0)
   local chats = open_chats()
   table.sort(chats, function(a, b)
     return a.bufnr < b.bufnr
   end)
-  return chats
-end
-
-function _G.codecompanion_agent_bar()
-  local shown = vim.api.nvim_win_get_buf(vim.g.statusline_winid or 0)
   local parts = {}
-  for i, chat in ipairs(numbered_chats()) do
+  for _, chat in ipairs(chats) do
     local title = chat.title and (" · " .. vim.fn.strcharpart(chat.title, 0, 18)) or ""
-    local item = (" %d %s%s%s "):format(
-      i,
+    local item = (" %s%s%s "):format(
       chat.adapter.formatted_name,
       title,
       (chat.current_request or chat._turn_in_progress) and " ●" or ""
@@ -245,14 +240,6 @@ function _G.codecompanion_agent_bar()
 end
 
 local chat_mru = {} -- chat buffers, most recently shown first
-
-local function jump_to_chat(n)
-  local chat = numbered_chats()[n]
-  if not chat then
-    return vim.notify("No AI chat " .. n, vim.log.levels.WARN)
-  end
-  show_chat(chat)
-end
 
 local function flip_chat()
   local current = current_chat()
@@ -268,26 +255,35 @@ local function flip_chat()
   vim.notify("No other AI chat", vim.log.levels.WARN)
 end
 
--- Chat windows get the agent bar and feed the MRU list; it leaves a window with another buffer.
--- (A new chat buffer gets its filetype only after it is shown, hence FileType too.)
+-- The bar goes on every chat window while two or more chats are open and comes off otherwise
+-- (an empty winbar option still takes a line, so set the option itself). Chat windows also feed
+-- the MRU list. (A new chat buffer gets its filetype only after it is shown, hence FileType too.)
 local function track_chat_windows()
   local bar = "%{%v:lua.codecompanion_agent_bar()%}"
+  local function update_bars()
+    local want = #open_chats() >= 2 and bar or ""
+    for _, win in ipairs(vim.api.nvim_list_wins()) do
+      local chat = vim.bo[vim.api.nvim_win_get_buf(win)].filetype == "codecompanion"
+      if (chat or vim.wo[win].winbar == bar) and vim.wo[win].winbar ~= (chat and want or "") then
+        vim.wo[win].winbar = chat and want or ""
+      end
+    end
+  end
   vim.api.nvim_create_autocmd({ "BufWinEnter", "FileType" }, {
     callback = function(ev)
-      local chat = vim.bo[ev.buf].filetype == "codecompanion"
-      for _, win in ipairs(vim.fn.win_findbuf(ev.buf)) do
-        if chat then
-          vim.wo[win].winbar = bar
-        elseif vim.wo[win].winbar == bar then
-          vim.wo[win].winbar = ""
-        end
-      end
-      if chat then
+      update_bars()
+      if vim.bo[ev.buf].filetype == "codecompanion" then
         chat_mru = vim.tbl_filter(function(b)
           return b ~= ev.buf
         end, chat_mru)
         table.insert(chat_mru, 1, ev.buf)
       end
+    end,
+  })
+  vim.api.nvim_create_autocmd("User", {
+    pattern = { "CodeCompanionChatCreated", "CodeCompanionChatClosed" }, -- hidden chats count too
+    callback = function()
+      vim.schedule(update_bars) -- a closed chat leaves the registry only after this event
     end,
   })
 end
@@ -1098,15 +1094,6 @@ return {
       { "<leader>af", find_prompt, desc = "Find my prompt in the AI chat" },
       { "<leader>ap", "<cmd>CodeCompanionActions<cr>", mode = { "n", "x" }, desc = "AI action palette" },
       { "<leader>az", zoom_chat, desc = "Zoom AI chat (toggle)" },
-      unpack(vim.tbl_map(function(n)
-        return {
-          "<leader>a" .. n, -- <leader>1..9 belong to Harpoon
-          function()
-            jump_to_chat(n)
-          end,
-          desc = "AI chat " .. n,
-        }
-      end, { 1, 2, 3, 4, 5, 6, 7, 8, 9 })),
     },
     opts = {
       adapters = {

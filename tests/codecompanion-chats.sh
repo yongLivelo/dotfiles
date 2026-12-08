@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # CodeCompanion chat switching (.config/nvim/lua/plugins/codecompanion.lua) in headless Neovim:
-# the agent bar on the chat window, <leader>a1..a9 and <C-^> between chats, the zoom tab
+# the agent bar on the chat window only while two chats are open, <C-^> between chats, the zoom tab
 # (:CodeCompanionZoom in and out), and an unsent prompt saved on quit and put back by
 # <leader>ac in a fresh Neovim, even after a throwaway chat in a Neovim that never restored.
 # Needs the Neovim config with CodeCompanion and `opencode` installed.
@@ -26,6 +26,7 @@ end
 vim.cmd("vsplit") -- a code window beside the chat, as in normal use
 vim.cmd("CodeCompanionChat adapter=opencode")
 local first = require("codecompanion").last_chat()
+table.insert(out, "[" .. vim.wo[first.ui.winnr].winbar .. "]") -- one chat: no bar
 vim.cmd("CodeCompanionChat adapter=opencode")
 local second = require("codecompanion").last_chat()
 local function shown()
@@ -36,8 +37,8 @@ local function shown()
   return "none"
 end
 table.insert(out, (bar():gsub("%s+$", "")))
-vim.cmd("wincmd t")
-key(" a1")
+vim.api.nvim_set_current_win(second.ui.winnr)
+key("<C-^>")
 table.insert(out, shown())
 vim.api.nvim_set_current_win(first.ui.winnr)
 key("<C-^>")
@@ -49,6 +50,10 @@ vim.cmd("CodeCompanionZoom")
 table.insert(out, ("%d tabs, %d windows, %s"):format(#vim.api.nvim_list_tabpages(), #vim.api.nvim_tabpage_list_wins(0), shown()))
 -- an unsent prompt in the shown chat, saved on quit (no LazyVim session is active here)
 vim.api.nvim_buf_set_lines(second.ui.input.bufnr, 0, -1, false, { "half-written", "question" })
+-- closing the other chat leaves one: the bar goes away
+first:close()
+vim.wait(500)
+table.insert(out, "[" .. vim.wo[second.ui.winnr].winbar .. "]")
 vim.fn.writefile(out, vim.env.OUT)
 vim.cmd("qa!")
 LUA
@@ -81,11 +86,13 @@ OUT="$work/out2" timeout 60 env -u TMUX nvim --headless -c "luafile $work/restor
 mapfile -t got <"$work/out" 2>/dev/null
 mapfile -t again <"$work/out2" 2>/dev/null
 source "$repo/tests/lib.sh"
-check " 1 OpenCode  2 OpenCode" "${got[0]:-}" 'the agent bar lists both chats, numbered'
-check "first" "${got[1]:-}" '<leader>a1 shows the first chat'
-check "second" "${got[2]:-}" '<C-^> flips back to the previous chat'
-check "2 tabs, 2 windows, second" "${got[3]:-}" 'zoom puts the chat and its prompt alone in a new tab'
-check "1 tabs, 4 windows, second" "${got[4]:-}" 'zoom again closes that tab and shows the chat in its pane'
+check "[]" "${got[0]:-}" 'one chat: no agent bar'
+check " OpenCode  OpenCode" "${got[1]:-}" 'two chats: the agent bar lists both'
+check "first" "${got[2]:-}" '<C-^> flips to the previous chat'
+check "second" "${got[3]:-}" '<C-^> again flips back'
+check "2 tabs, 2 windows, second" "${got[4]:-}" 'zoom puts the chat and its prompt alone in a new tab'
+check "1 tabs, 4 windows, second" "${got[5]:-}" 'zoom again closes that tab and shows the chat in its pane'
+check "[]" "${got[6]:-}" 'closing the other chat removes the bar'
 check "half-written|question" "${again[0]:-}" 'the unsent prompt is back after a restart (and a throwaway chat in between)'
 check "true" "${again[1]:-}" 'its chat is shown'
 
