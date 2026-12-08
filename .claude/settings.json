@@ -1,98 +1,52 @@
 {
-  "autoContinueAtUsageLimit": true,
-  "enabledPlugins": {
-    "ponytail@ponytail": true,
-    "superpowers@claude-plugins-official": true
-  },
-  "extraKnownMarketplaces": {
-    "ponytail": {
-      "source": {
-        "repo": "DietrichGebert/ponytail",
-        "source": "github"
-      }
-    }
-  },
+  "model": "opus",
   "hooks": {
     "Notification": [
       {
+        "matcher": "permission_prompt|elicitation_dialog",
         "hooks": [
           {
-            "command": "[ \"$AGENT_NOTIFY\" = off ] || workmux set-window-status waiting",
-            "type": "command"
+            "type": "command",
+            "command": "[ \"$AGENT_NOTIFY\" = off ] || workmux set-window-status waiting"
           },
           {
-            "command": "agent-notify 'Claude Code' 'Needs your input'",
-            "type": "command"
+            "type": "command",
+            "command": "agent-notify 'Claude Code' 'Needs your input'"
           }
-        ],
-        "matcher": "permission_prompt|elicitation_dialog"
-      },
-      {
-        "hooks": [
-          {
-            "command": "workmux set-window-status waiting",
-            "type": "command"
-          }
-        ],
-        "matcher": "permission_prompt|elicitation_dialog"
+        ]
       }
     ],
     "PostToolUse": [
       {
         "hooks": [
           {
-            "command": "[ \"$AGENT_NOTIFY\" = off ] || workmux set-window-status working",
-            "type": "command"
-          }
-        ]
-      },
-      {
-        "hooks": [
-          {
-            "command": "workmux set-window-status working",
-            "type": "command"
+            "type": "command",
+            "command": "[ \"$AGENT_NOTIFY\" = off ] || workmux set-window-status working"
           }
         ]
       }
     ],
     "SessionStart": [
       {
+        "matcher": "startup|resume|clear|fork",
         "hooks": [
           {
-            "command": "[ \"$AGENT_NOTIFY\" = off ] || workmux register-agent",
-            "type": "command"
+            "type": "command",
+            "command": "[ \"$AGENT_NOTIFY\" = off ] || workmux register-agent"
           }
-        ],
-        "matcher": "startup|resume|clear|fork"
-      },
-      {
-        "hooks": [
-          {
-            "command": "workmux register-agent",
-            "type": "command"
-          }
-        ],
-        "matcher": "startup|resume|clear|fork"
+        ]
       }
     ],
     "Stop": [
       {
         "hooks": [
           {
-            "command": "[ \"$AGENT_NOTIFY\" = off ] || workmux set-window-status done",
-            "type": "command"
+            "type": "command",
+            "command": "[ \"$AGENT_NOTIFY\" = off ] || workmux set-window-status done"
           },
           {
-            "command": "agent-notify 'Claude Code' 'Turn finished'",
-            "type": "command"
-          }
-        ]
-      },
-      {
-        "hooks": [
-          {
-            "command": "workmux set-window-status done",
-            "type": "command"
+            "type": "command",
+            "command": "agent-notify 'Claude Code' 'Turn finished'"
           }
         ]
       }
@@ -101,26 +55,30 @@
       {
         "hooks": [
           {
-            "command": "[ \"$AGENT_NOTIFY\" = off ] || workmux set-window-status working",
-            "type": "command"
-          }
-        ]
-      },
-      {
-        "hooks": [
-          {
-            "command": "workmux set-window-status working",
-            "type": "command"
+            "type": "command",
+            "command": "[ \"$AGENT_NOTIFY\" = off ] || workmux set-window-status working"
           }
         ]
       }
     ]
   },
-  "model": "opus",
+  "enabledPlugins": {
+    "superpowers@claude-plugins-official": true,
+    "ponytail@ponytail": true
+  },
+  "extraKnownMarketplaces": {
+    "ponytail": {
+      "source": {
+        "source": "github",
+        "repo": "DietrichGebert/ponytail"
+      }
+    }
+  },
   "modelSettings": {
     "claude-opus-5-5": {
       "effortLevel": "medium"
     }
   },
-  "theme": "custom:tokyonight"
+  "theme": "custom:tokyonight",
+  "autoContinueAtUsageLimit": true
 }
