@@ -7,9 +7,8 @@
 state="${XDG_STATE_HOME:-$HOME/.local/state}/trash-redo"
 
 while :; do
-  # only batch files are state; the new shape has a digit prefix and a second dot
+  # only batch.<nanoseconds>.XXXXXX files (as trash-undo writes them) are state; other names are ignored
   batch=$(ls -r "$state"/batch.[0-9]*.?????? 2>/dev/null | head -1)
-  [ -n "$batch" ] || batch=$(ls -r "$state"/batch.* 2>/dev/null | head -1)
   batch=${batch##*/}
   [ -n "$batch" ] || {
     echo "nothing to redo"

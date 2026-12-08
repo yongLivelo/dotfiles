@@ -100,4 +100,6 @@ while IFS= read -r date; do
 done <<<"$dates"
 
 [ -s "$batch" ] || rm -f "$batch"
+# everything in the newest batch was in the way: nothing restored, so callers must not record a redo
+[ "$blocked" = 1 ] && [ ! -e "$batch" ] && exit 1
 exit "$failed"

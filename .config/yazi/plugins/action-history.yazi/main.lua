@@ -598,18 +598,12 @@ local function undo_entry(entry)
 			end
 			return true, "Restored last trashed batch"
 		end
+		-- no fallback to trash-undo here: it restores the newest batch, which may be unrelated files
 		local ok, restored = restore_paths_from_trash(entry.paths)
 		if ok then
 			return true, string.format("Restored %d item%s", restored, restored == 1 and "" or "s")
 		end
-		-- fallback for older entries / mismatched paths
-		local ok2, err2 = run_cmd("trash-undo", {})
-		if ok2 then
-			return true, err2 ~= "" and err2 or "Restored last trashed batch"
-		end
 		return false, restored
-	elseif entry.kind == "delete" then
-		return false, "Permanent delete cannot be undone"
 	end
 	return false, "Unknown history entry: " .. tostring(entry.kind)
 end
@@ -625,11 +619,6 @@ local function redo_entry(entry)
 		local ok, restored = restore_paths_from_trash(entry.paths)
 		if ok then
 			return true, string.format("Redid %s (%d item%s)", entry.kind, restored, restored == 1 and "" or "s")
-		end
-		-- fallback for old entries / path mismatches
-		local ok2, err2 = run_cmd("trash-undo", {})
-		if ok2 then
-			return true, err2 ~= "" and err2 or string.format("Redid %s", entry.kind)
 		end
 		return false, restored
 	elseif entry.kind == "trash" then
@@ -802,11 +791,13 @@ function M:undo()
 		return notify("warn", out ~= "" and out or "Nothing to undo")
 	end
 
+	if entry.kind == "delete" then
+		-- dropped, not put back: it would sit on top and block every older entry
+		return notify("warn", "Permanent delete cannot be undone")
+	end
 	local ok, msg = undo_entry(entry)
 	if ok then
-		if entry.kind ~= "delete" then
-			push_redo_sync(entry)
-		end
+		push_redo_sync(entry)
 		notify("info", msg)
 	else
 		push_undo_sync(entry, false)
@@ -817,13 +808,9 @@ end
 function M:redo()
 	local entry = pop_redo()
 	if not entry then
-		-- Fallback to trash-redo for batches restored in a previous session
-		local ok, out = run_cmd("trash-redo", {})
-		if ok then
-			push_undo_sync({ kind = "trash", paths = {} }, false)
-			return notify("info", out ~= "" and out or "Re-trashed restored batch")
-		end
-		return notify("warn", out ~= "" and out or "Nothing to redo")
+		-- no fallback to trash-redo: its batches can be days old (an undo that used trash-undo put
+		-- its own redo entry on the stack)
+		return notify("warn", "Nothing to redo")
 	end
 
 	local ok, msg = redo_entry(entry)

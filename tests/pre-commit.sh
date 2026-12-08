@@ -43,5 +43,14 @@ git commit -m bad >/dev/null 2>&1
 status=$?
 check 1 "$status" 'broken staged script with an unstaged fix is rejected'
 
+# the workmux shim Neovim's agents run first on PATH is a shell script too
+git reset -q
+mkdir -p .config/nvim/agent-bin
+printf '#!/bin/sh\ncase x in\n' > .config/nvim/agent-bin/workmux
+git add .config/nvim/agent-bin/workmux
+git commit -m bad >/dev/null 2>&1
+status=$?
+check 1 "$status" 'bad agent-bin script is rejected'
+
 [ "$fails" = 0 ] && echo "ok: pre-commit hook"
 exit "$fails"

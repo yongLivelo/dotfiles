@@ -162,13 +162,14 @@ for f in *.mp4 *.mov *.qt *.mkv *.webm *.avi *.m4v *.ts *.flv *.mpg *.mpeg *.wmv
   maps=(-map '0:V?' -c:v copy -map '0:s?')
   i=0
   out_a=0
+  dropped=''
   while IFS= read -r acodec; do
     if [[ $acodec != pcm_* ]]; then
       if ffmpeg -nostdin -v error -i "$f" -map "0:a:$i" -t 0.001 -c:a pcm_s16le -f null - >/dev/null 2>&1; then
         maps+=(-map "0:a:$i" "-c:a:$out_a" pcm_s16le)
         out_a=$((out_a + 1))
       else
-        echo "note: dropping undecodable audio track #a:$i: $f" >&2
+        dropped="$dropped #a:$i"
       fi
     else
       maps+=(-map "0:a:$i" "-c:a:$out_a" copy)
@@ -176,6 +177,15 @@ for f in *.mp4 *.mov *.qt *.mkv *.webm *.avi *.m4v *.ts *.flv *.mpg *.mpeg *.wmv
     fi
     i=$((i + 1))
   done < <(ffprobe -v error -select_streams a -show_entries stream=codec_name -of default=nw=1:nk=1 -- "$f" 2>/dev/null)
+  if [ -n "$dropped" ]; then
+    # replacing (in place) or deleting (-d) the original would lose that track for good
+    if [ "$out" = "$f" ] || [ "$delete" = 1 ]; then
+      echo "skip: $f (undecodable audio track$dropped; converting would lose it from the original)" >&2
+      failed=1
+      continue
+    fi
+    echo "note: dropping undecodable audio track$dropped: $f" >&2
+  fi
 
   if [ "$fmt" = matroska ]; then
     maps+=(-map '0:t?' -c:s copy -c:t copy)

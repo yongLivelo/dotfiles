@@ -92,6 +92,8 @@ trash_one 'blocked.txt' "$src/blocked.txt" '2099-01-02T00:00:00'
 trash_one 'earlier.txt' "$src/earlier.txt" '2099-01-01T00:00:00'
 echo "pre-existing" >"$src/blocked.txt"
 "$repo/.local/bin/trash-undo" >/dev/null
+status=$?
+check 1 "$status" 'fully blocked undo exits 1 (nothing restored, so no redo for callers to record)'
 check no "$(present "$src/earlier.txt")" 'blocked newest batch does not restore older batch'
 check yes "$(present "$trash/info/blocked.txt.trashinfo")" 'blocked .trashinfo kept'
 check 0 "$(ls "$state"/batch.* 2>/dev/null | wc -l)" 'blocked batch records no redo'
@@ -230,9 +232,9 @@ printf '%s\n' "$work/state-targets/new.txt" >"$state/z-notes.txt"
 PATH="$statebin:$PATH" "$repo/.local/bin/trash-redo" >/dev/null 2>&1
 check 1 "$(wc -l <"$work/gio-log")" 'redo reads only the newest numeric batch'
 check yes "$(present "$state/z-notes.txt")" 'stray state file is left alone'
-check yes "$(present "$state/batch.x7Kq2a")" 'legacy batch is kept for later redo'
+check yes "$(present "$state/batch.x7Kq2a")" 'old-format batch is left alone'
 
-# a legacy name starting with a digit must not sort ahead of a new batch
+# an old-format name starting with a digit must not sort ahead of a new batch
 rm -f "$state"/*
 echo old >"$work/state-targets/legacy.txt"
 echo new >"$work/state-targets/current.txt"
@@ -243,7 +245,7 @@ PATH="$statebin:$PATH" "$repo/.local/bin/trash-redo" >/dev/null 2>&1
 case $(cat "$work/gio-log") in *current.txt*) ;; *)
   echo "FAIL: legacy digit batch won: $(cat "$work/gio-log")"; fails=$((fails + 1)) ;;
 esac
-check yes "$(present "$state/batch.7Kq2aX")" 'legacy digit batch kept for later redo'
+check yes "$(present "$state/batch.7Kq2aX")" 'old-format digit batch is left alone'
 
 # undo must fail cleanly when it cannot allocate a redo batch
 rm -f "$state"/*

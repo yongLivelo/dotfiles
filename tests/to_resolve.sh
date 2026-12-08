@@ -157,6 +157,22 @@ check 1 "$(ffprobe -v error -select_streams a -show_entries stream=index -of csv
   'undecodable audio track is dropped'
 check pcm_s16le "$(codec a:0 "$work/bad-audio/tracks.mov")" 'good audio track survives'
 
+# ...but a run that would replace or delete the original must not lose that track: skip, exit 1
+mkdir -p "$work/bad-inplace" "$work/bad-delete"
+ffmpeg -v error -i "$work/bad-audio/tracks.mp4" -map 0 -c copy -y "$work/bad-inplace/tracks.mkv"
+( cd "$work/bad-inplace" && PATH="$work/bad-audio/bin:$PATH" "$repo/.local/bin/to_resolve" >/dev/null 2>&1 )
+status=$?
+check 1 "$status" 'undecodable track in place: exits 1'
+check 2 "$(ffprobe -v error -select_streams a -show_entries stream=index -of csv=p=0 "$work/bad-inplace/tracks.mkv" | wc -l)" \
+  'undecodable track in place: original keeps both tracks'
+check aac "$(codec a:1 "$work/bad-inplace/tracks.mkv")" 'undecodable track in place: original left as it was'
+cp "$work/bad-audio/tracks.mp4" "$work/bad-delete/tracks.mp4"
+( cd "$work/bad-delete" && PATH="$work/bad-audio/bin:$PATH" "$repo/.local/bin/to_resolve" -d >/dev/null 2>&1 )
+status=$?
+check 1 "$status" 'undecodable track with -d: exits 1'
+check yes "$(present "$work/bad-delete/tracks.mp4")" 'undecodable track with -d: original kept'
+check no "$(present "$work/bad-delete/tracks.mov")" 'undecodable track with -d: no output written'
+
 # an in-place rewrite must keep subtitles, not silently drop them
 mkdir -p "$work/subs"
 clip "$work/subs/in.mkv"

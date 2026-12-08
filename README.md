@@ -171,8 +171,8 @@ Then:
 
 ### Yazi
 
-- `u`/`U` run unified undo/redo (`action-history.yazi`, falling back to `trash-undo`/`trash-redo`) across tracked file creation (`a`), rename, move, paste, and trash.
-- `<C-p>` (`sys-clipboard.yazi`) pastes files or clipboard images (via `wl-paste`, `xclip`, or `pngpaste`) into the active directory; a folder pasted into itself is refused, and a file pasted where it came from is kept as `name (1)`.
+- `u`/`U` run unified undo/redo (`action-history.yazi`) across tracked file creation (`a`), rename, move, paste, and trash. With no history left, `u` falls back to `trash-undo` (and `U` can redo that); `U` with nothing to redo does nothing. A permanent delete (`D`) can't be undone: `u` says so once and moves on to the older entries.
+- `<C-p>` (`sys-clipboard.yazi`) pastes files or clipboard images (via `wl-paste` or `xclip`; Linux only) into the active directory; a folder pasted into itself is refused, and a file pasted where it came from is kept as `name (1)`.
 - `c` `a` `a` (`compress.yazi`) archives the selected files.
 
 ### Screenshots (niri + Satty)
@@ -240,7 +240,7 @@ sudo perl -0777 -pi -e 's/(\x40\x84\xED)\x74(.\xBF\x16\x00\x00\x00\xBE.\x01\x00\
 
 The Resolve MCP server is set up with the other agents' MCP servers (AI agents, step 5). Agents reach Resolve only while it is open with Preferences → System → General → **External scripting using: Local**.
 
-Before importing media, run `.local/bin/to_resolve [-d]` to stream-copy video and convert any audio Resolve can't decode (AAC, Opus, Vorbis, MP3…) to PCM (`.mov`, `.mkv` for AV1/VP9 video, `.wav` for audio-only; files already PCM are skipped). It works on the whole current folder; it refuses a filename argument and skips symlinks so their targets stay untouched.
+Before importing media, run `.local/bin/to_resolve [-d]` to stream-copy video and convert any audio Resolve can't decode (AAC, Opus, Vorbis, MP3…) to PCM (`.mov`, `.mkv` for AV1/VP9 video, `.wav` for audio-only; files already PCM are skipped). It works on the whole current folder; it refuses a filename argument and skips symlinks so their targets stay untouched. A file with an audio track ffmpeg can't decode is skipped (exit 1) when converting would replace or delete the original, since that track would be lost.
 
 ### Manim
 

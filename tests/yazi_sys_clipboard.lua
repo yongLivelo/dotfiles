@@ -1,7 +1,7 @@
 -- Self-check for sys-clipboard.yazi's paste (runs with plain lua on a real temp dir, yazi APIs
 -- stubbed): a folder pasted into itself is refused, a file pasted where it came from is kept as
--- "name (1)", overwrite replaces and leaves no backup, a failed copy puts the original back, and a
--- folder copies with its contents.
+-- "name (1)", overwrite replaces and leaves no backup, a failed copy puts the original back (also a
+-- folder whose copy fails partway), and a folder copies with its contents.
 -- usage: lua tests/yazi_sys_clipboard.lua
 
 local fails = 0
@@ -54,6 +54,7 @@ end
 _G.Url = function(p)
   return setmetatable({ path = tostring(p) }, UrlMeta)
 end
+-- copy_fails: false, true (every copy fails), or a number of copies that succeed before one fails
 local notes, answers, copy_fails = {}, {}, false
 _G.cx = { active = { current = { cwd = work } } }
 _G.ya = {
@@ -84,8 +85,11 @@ _G.fs = {
     return { is_dir = sh("test -d " .. q(p)) }
   end,
   copy = function(from, to)
-    if copy_fails then
+    if copy_fails == true or copy_fails == 0 then
       return false, "disk full"
+    end
+    if copy_fails then
+      copy_fails = copy_fails - 1
     end
     return sh("cp -- " .. q(tostring(from)) .. " " .. q(tostring(to))), "cp failed"
   end,
@@ -103,7 +107,7 @@ _G.fs = {
     return entries
   end,
   remove = function(kind, url)
-    return sh("rm " .. (kind == "dir_all" and "-rf" or "-f") .. " -- " .. q(tostring(url)))
+    return sh("rm " .. (kind == "dir_all" and "-rf" or "-f") .. " -- " .. q(tostring(url)) .. " 2>/dev/null")
   end,
 }
 _G.Command = function(prog)
@@ -178,6 +182,20 @@ sh("mkdir -p " .. q(work .. "/dest"))
 paste(work .. "/dest", { work .. "/proj" })
 check("A", readf(work .. "/dest/proj/a.txt"), "folder: file copied")
 check(true, sh("test -d " .. q(work .. "/dest/proj/sub")), "folder: subfolder copied")
+
+-- 6) a folder overwrite whose copy fails partway puts the old folder back in its place, not
+-- inside the half-copied one
+sh("mkdir -p " .. q(work .. "/src/proj") .. " " .. q(work .. "/c/proj"))
+writef(work .. "/src/proj/a.txt", "A")
+writef(work .. "/src/proj/b.txt", "B")
+writef(work .. "/c/proj/old.txt", "OLD")
+copy_fails = 1 -- a.txt copies, b.txt fails
+msg = paste(work .. "/c", { work .. "/src/proj" }, { "o" })
+copy_fails = false
+check("old.txt ", ls(work .. "/c/proj"), "failed folder overwrite: old folder restored as it was")
+check("OLD", readf(work .. "/c/proj/old.txt"), "failed folder overwrite: old contents kept")
+check("proj ", ls(work .. "/c"), "failed folder overwrite: no backup left")
+check(true, msg:find("disk full", 1, true) ~= nil, "failed folder overwrite: error shown")
 
 sh("rm -rf " .. q(work))
 if fails == 0 then

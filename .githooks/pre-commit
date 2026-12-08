@@ -34,7 +34,7 @@ fi
 # Syntax-check staged shell and fish scripts; shellcheck bash/sh when it's installed
 while IFS= read -r file; do
   case "$file" in
-    *.fish | .local/bin/* | tests/*.sh | .githooks/* | .config/tmux/*.sh) ;;
+    *.fish | .local/bin/* | tests/*.sh | .githooks/* | .config/tmux/*.sh | .config/nvim/agent-bin/*) ;;
     *) continue ;;
   esac
   script=$(git show ":$file")

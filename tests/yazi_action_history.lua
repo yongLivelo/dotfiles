@@ -13,12 +13,24 @@ local root = os.getenv("TMPDIR") or "/tmp"
 local work = root .. "/yazi-ah-test." .. tostring(math.random(100000,999999))
 os.execute("rm -rf " .. work .. " && mkdir -p " .. work)
 
+-- never touch the real trash or history: state and trash live under work, and the trash commands
+-- are fakes that only record that they ran
+local real_getenv = os.getenv
+os.getenv = function(k)
+  if k == "XDG_STATE_HOME" then return work .. "/xdg-state" end
+  if k == "XDG_DATA_HOME" then return work .. "/xdg-data" end
+  return real_getenv(k)
+end
+local calls, notes = {}, {}
+local fake = { ["trash-undo"] = "restored: some other file", ["trash-redo"] = "trashed: some other file", gio = "" }
+
 _G.ps = { sub = function() end }
 _G.cx = { active = { current = { cwd = work } } }
 _G.Url = function(p) return { path = p, spec = { is_regular = true, is_search = false } } end
 _G.ya = {
-  sync = function(fn) return fn end,
-  notify = function() end,
+  -- one plugin state shared by every synced function, as in yazi
+  sync = function(fn) return function(...) return fn(_G.plugin_state, ...) end end,
+  notify = function(n) table.insert(notes, n.content) end,
   input = function() return nil, 0 end,
   emit = function() end,
   dbg = function() end,
@@ -67,6 +79,10 @@ _G.Command = function(prog)
     return self
   end
   function t:output()
+    if fake[self._prog] then
+      table.insert(calls, self._prog)
+      return { status = { success = true, code = 0 }, stdout = fake[self._prog], stderr = '' }
+    end
     local cmd = string.format('%q', self._prog)
     for _,a in ipairs(self._args) do cmd = cmd .. ' ' .. string.format('%q', tostring(a)) end
     local f = io.popen(cmd .. ' 2>&1; echo "::__EXIT::$?::"', 'r')
@@ -147,6 +163,43 @@ local sf = io.open(state_home .. "/yazi-action-history/history.json", "r")
 local raw = sf:read("*a"); sf:close()
 check(true, raw:find('"undo"') ~= nil, "state file written")
 check(true, raw:find('"redo"') ~= nil, "state file has redo")
+
+-- 7) an undo or redo that can't restore its own paths fails; it must not restore the newest,
+-- unrelated trash batch instead
+os.execute("mkdir -p " .. work .. "/xdg-data/Trash/info " .. work .. "/xdg-data/Trash/files")
+calls = {}
+ok = H.undo_entry({ kind = "trash", paths = { work .. "/gone.txt" } })
+check(false, ok, "undo trash: missing item fails")
+ok = H.redo_entry({ kind = "paste", paths = { work .. "/gone2.txt" } })
+check(false, ok, "redo paste: missing item fails")
+check("", table.concat(calls, " "), "no fallback to trash-undo for a specific entry")
+
+-- 8) a permanent delete can't be undone, but must not block the entries below it
+local function fresh_state(undo, redo)
+  _G.plugin_state = { _loaded = true, _undo_stack = undo, _redo_stack = redo or {} }
+  calls, notes = {}, {}
+end
+os.execute("rm -rf " .. work .. "/del && mkdir -p " .. work .. "/del")
+writef(work .. "/del/new", "R")
+fresh_state({
+  { kind = "rename", items = { { from = work .. "/del/old", to = work .. "/del/new" } } },
+  { kind = "delete", paths = { work .. "/del/gone" } },
+})
+M:undo()
+check(true, (notes[1] or ""):find("cannot be undone", 1, true) ~= nil, "delete: told it can't be undone")
+M:undo()
+check("R", readf(work .. "/del/old"), "delete: the rename below it is undone next")
+
+-- 9) U with nothing to redo does nothing; it must not re-trash an old trash-undo batch
+fresh_state({}, {})
+M:redo()
+check("", table.concat(calls, " "), "empty redo: trash-redo not run")
+check("Nothing to redo", notes[1], "empty redo: says so")
+-- but an undo that fell back to trash-undo can still be redone in the same session
+fresh_state({}, {})
+M:undo()
+M:redo()
+check("trash-undo trash-redo", table.concat(calls, " "), "fallback undo is redone with trash-redo")
 
 os.execute("rm -rf " .. work)
 if fails == 0 then print("ok: yazi action-history") else os.exit(1) end
