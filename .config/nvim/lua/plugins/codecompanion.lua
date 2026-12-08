@@ -1570,7 +1570,13 @@ return {
             return for_nvim(require("codecompanion.adapters").extend("opencode", {}))
           end,
           claude_code = function() -- `claude-agent-acp` reuses the `claude` login
-            return for_nvim(require("codecompanion.adapters").extend("claude_code", {}))
+            local adapter = for_nvim(require("codecompanion.adapters").extend("claude_code", {}))
+            -- Claude's `/resume` hides sessions marked `sdk-*`, which the SDK sets when this is unset
+            -- ("cli" would be turned into "sdk-cli"), so any other value lists these chats there too.
+            adapter.env.CLAUDE_CODE_ENTRYPOINT = function()
+              return "nvim-acp"
+            end
+            return adapter
           end,
           codex = function()
             return for_nvim(require("codecompanion.adapters").extend("codex", {
