@@ -949,6 +949,53 @@ end
 
 -- Esc twice (within a second) stops a running agent, like the agent TUIs; `q` still works too.
 local esc_pressed_at = 0
+-- Usage limit: a turn that fails with "...limit · resets 7pm (Asia/Manila)" (Claude) gets "continue"
+-- sent in its chat a minute after the reset, unless you write in that chat first. The time is read
+-- as local time; a reset given with a date ("resets Dec 9, 3am") is not guessed at.
+local function limit_reset_in(text, now)
+  local when = text:lower():match("limit.-resets%s+([^%(]-)%s*%(") or text:lower():match("limit.-resets%s+(.-)%s*$")
+  local h, m, ampm = (when or ""):match("^(%d%d?):?(%d*)%s*([ap]m)$")
+  if not h then
+    return nil
+  end
+  local t = os.date("*t", now)
+  t.hour, t.min, t.sec = tonumber(h) % 12 + (ampm == "pm" and 12 or 0), tonumber(m) or 0, 0
+  local at = os.time(t)
+  return ((at > now) and at or at + 86400) - now -- seconds; a time already past today means tomorrow
+end
+
+local function continue_after_limit(chat, err)
+  local now = os.time()
+  local wait = limit_reset_in(err, now)
+  local name = chat.adapter.formatted_name
+  if not wait then
+    if err:lower():find("limit") and err:lower():find("resets") then
+      vim.notify(name .. ' hit its usage limit; send "continue" when it resets', vim.log.levels.WARN)
+    end
+    return
+  end
+  local token = {}
+  chat._limit_wait = token
+  vim.notify(
+    ('%s hit its usage limit: "continue" goes out at %s unless you write in this chat first'):format(
+      name,
+      os.date("%H:%M", now + wait + 60)
+    ),
+    vim.log.levels.WARN
+  )
+  vim.defer_fn(function()
+    if chat._limit_wait ~= token or not chat_by_bufnr(chat.bufnr) or chat.current_request then
+      return -- you wrote in it, closed it, or it is busy
+    end
+    chat._limit_wait = nil
+    if chat.ui.input:get_prompt() ~= "" then
+      return vim.notify(name .. "'s limit has reset; your prompt is waiting in the chat", vim.log.levels.INFO)
+    end
+    chat.ui.input:add_prompt("continue")
+    chat:submit()
+  end, (wait + 60) * 1000)
+end
+
 local function esc_interrupt(chat)
   if vim.fn.mode() == "i" then
     vim.cmd("stopinsert")
@@ -1044,6 +1091,17 @@ local function patch_connection()
       show_queue(self)
       return result
     end
+  end
+  local submit = Chat.submit
+  function Chat:submit(...)
+    self._limit_wait = nil -- you wrote in the chat: no automatic "continue"
+    return submit(self, ...)
+  end
+  local Handler = require("codecompanion.interactions.chat.acp.handler")
+  local handle_error = Handler.handle_error
+  function Handler:handle_error(err)
+    handle_error(self, err)
+    continue_after_limit(self.chat, tostring(err))
   end
   local SplitPrompt = require("codecompanion.interactions.chat.prompt.split")
   local restore_queued = SplitPrompt.restore_queued
@@ -1320,13 +1378,6 @@ return {
           session_picker(false)
         end,
         desc = "Open AI chats",
-      },
-      {
-        "<leader>ad",
-        function()
-          session_picker(true)
-        end,
-        desc = "AI sessions (<C-d> deletes)",
       },
       { "<leader>ab", toggle_bar, desc = "Toggle AI agent bar" },
       { "<leader>af", find_prompt, desc = "Find my prompt in the AI chat" },
