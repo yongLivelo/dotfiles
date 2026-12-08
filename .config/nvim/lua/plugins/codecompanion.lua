@@ -590,19 +590,102 @@ end
 -- agent still has the session (a saved one may be gone), so a vanished one is skipped quietly.
 -- on_done(ok) runs on the main loop. Drawing a long history takes the main loop a while (seconds for
 -- thousands of lines), so a chat that isn't on screen is drawn when it is first shown.
+-- CodeCompanion's acp/render.lua restore_session, drawn a slice (~30 ms) at a time so keys and
+-- redraws get through: each message costs the main loop ~25 ms, so a long session drawn in one go
+-- froze Neovim for seconds. Same grouping of the replayed updates into messages, same order.
+local function draw_history(chat, updates, on_done)
+  local config = require("codecompanion.config")
+  local extract_text = require("codecompanion.acp.prompt_builder").extract_text
+  local steps, user, llm = {}, {}, {}
+  local function flush_user()
+    if #user > 0 then
+      local text = table.concat(user)
+      table.insert(steps, function()
+        chat:add_buf_message({ role = config.constants.USER_ROLE, content = text })
+      end)
+      user = {}
+    end
+  end
+  local function flush_llm()
+    if #llm > 0 then
+      local text = table.concat(llm)
+      table.insert(steps, function()
+        chat:add_buf_message(
+          { role = config.constants.LLM_ROLE, content = text },
+          { type = chat.MESSAGE_TYPES.LLM_MESSAGE }
+        )
+      end)
+      llm = {}
+    end
+  end
+  for _, replayed in ipairs(updates) do
+    local update, kind = replayed.update, replayed.update.sessionUpdate
+    if replayed.session_id then
+      if kind == "subagent_update" then
+        flush_user()
+        flush_llm()
+      end
+      table.insert(steps, function()
+        chat.acp_connection.subagents:show(
+          chat,
+          { session_id = replayed.session_id, update = update, is_replayed = true }
+        )
+      end)
+    elseif kind == "user_message_chunk" then
+      flush_llm()
+      local text = extract_text(update.content)
+      if text and text ~= "" then
+        table.insert(user, text)
+      end
+    elseif kind == "agent_message_chunk" then
+      flush_user()
+      local text = extract_text(update.content)
+      if text and text ~= "" then
+        table.insert(llm, text)
+      end
+    elseif kind == "tool_call" or kind == "tool_call_update" then
+      flush_user()
+    end
+  end
+  flush_user()
+  flush_llm()
+  chat:clear()
+  local i = 0
+  local function slice()
+    if not chat_by_bufnr(chat.bufnr) then
+      return -- closed meanwhile
+    end
+    local start = vim.uv.hrtime()
+    while i < #steps and vim.uv.hrtime() - start < 30e6 do
+      i = i + 1
+      steps[i]()
+    end
+    if i < #steps then
+      return vim.defer_fn(slice, 1) -- a timer, not vim.schedule: pending keys are handled in between
+    end
+    chat.builder:flush()
+    chat:ready_for_input()
+    on_done()
+  end
+  slice()
+end
+
 render_loaded = function(chat)
   local loaded = chat._loaded
   chat._loaded = nil
-  local typed = chat.ui.input:get_prompt() -- the render clears the input; keep what was typed meanwhile
-  require("codecompanion.interactions.chat.acp.render").restore_session(chat, loaded.updates)
-  if loaded.title then
-    chat:set_title(loaded.title)
-  end
-  require("codecompanion.utils").fire(
-    "ACPChatRestored",
-    { bufnr = chat.bufnr, id = chat.id, session_id = chat.acp_connection.session_id, title = chat.title }
-  )
-  set_draft(chat, typed ~= "" and typed or loaded.draft)
+  local typed = chat.ui.input:get_prompt() -- the draw clears the input; keep what was typed meanwhile
+  chat._drawing = loaded -- save_chats still finds the draft while it draws
+  draw_history(chat, loaded.updates, function()
+    chat._drawing = nil
+    if loaded.title then
+      chat:set_title(loaded.title)
+    end
+    require("codecompanion.utils").fire(
+      "ACPChatRestored",
+      { bufnr = chat.bufnr, id = chat.id, session_id = chat.acp_connection.session_id, title = chat.title }
+    )
+    set_draft(chat, typed ~= "" and typed or loaded.draft)
+  end)
 end
 
 local function load_into(chat, session, opts, on_done)
@@ -678,6 +761,20 @@ local function open_session(item, opts, on_done)
     end,
   })
   return chat
+end
+
+-- Close the open chats among picker items, then on_done(). Closing a chat sends the agent
+-- session/close and waits up to 2 s for it; from a coroutine that wait yields, so Neovim stays usable.
+local function close_items(items, on_done)
+  require("codecompanion.utils.async").sync(function()
+    for _, item in ipairs(items) do
+      local chat = item.bufnr and chat_by_bufnr(item.bufnr)
+      if chat then
+        chat:close()
+      end
+    end
+    vim.schedule(on_done)
+  end)()
 end
 
 -- One picker for AI sessions: every agent's sessions for this :pwd (all = true) or only the open
@@ -767,13 +864,7 @@ local function session_picker(all)
       actions = {
         close_chats = function(picker)
           act(picker, function(selected)
-            for _, item in ipairs(selected) do
-              local chat = item.bufnr and chat_by_bufnr(item.bufnr)
-              if chat then
-                chat:close()
-              end
-            end
-            vim.schedule(function()
+            close_items(selected, function()
               session_picker(all)
             end)
           end)
@@ -786,33 +877,49 @@ local function session_picker(all)
             if #doomed == 0 then
               return vim.notify("Nothing to delete (a new chat has no saved session yet)", vim.log.levels.INFO)
             end
-            local names = vim.tbl_map(function(item)
-              return "  " .. item.label .. " · " .. item.title
-            end, doomed)
-            local question = ("Delete %d session(s)?\n%s"):format(#doomed, table.concat(names, "\n"))
-            if vim.fn.confirm(question, "&Yes\n&No", 2) ~= 1 then
-              return
-            end
-            for _, item in ipairs(doomed) do
-              local chat = item.bufnr and chat_by_bufnr(item.bufnr)
-              if chat then
-                chat:close()
+            local names = table.concat(
+              vim.tbl_map(function(item)
+                return item.label .. " · " .. item.title
+              end, doomed),
+              ", "
+            )
+            -- a popup, not confirm(): that one waits in the command line and looks like a hang
+            vim.ui.select({ "Yes, delete", "No" }, {
+              prompt = ("Delete %d session(s)? %s"):format(#doomed, names),
+            }, function(choice)
+              if choice ~= "Yes, delete" then
+                return
               end
-            end
-            require("codecompanion.utils.async").sync(function()
-              local deleted = 0
-              for _, item in ipairs(doomed) do
-                local conn = get_lister(item.agent)
-                if conn and can_delete(conn) then
-                  conn:send_rpc_request({ method = "session/delete", params = { sessionId = item.sessionId } })
-                  deleted = deleted + 1
-                end
-              end
-              vim.schedule(function()
-                vim.notify(("Deleted %d of %d session(s)"):format(deleted, #doomed))
-                session_picker(all)
+              vim.notify(
+                ("Deleting %d session(s)…"):format(#doomed),
+                vim.log.levels.INFO,
+                { id = "codecompanion_delete" }
+              )
+              close_items(doomed, function()
+                require("codecompanion.utils.async").sync(function()
+                  local deleted = 0
+                  for _, item in ipairs(doomed) do
+                    local conn = get_lister(item.agent)
+                    if conn and can_delete(conn) then
+                      local done = conn:send_rpc_request({
+                        method = "session/delete",
+                        params = { sessionId = item.sessionId },
+                        timeout = 10000,
+                      })
+                      deleted = deleted + (done ~= nil and 1 or 0)
+                    end
+                  end
+                  vim.schedule(function()
+                    vim.notify(
+                      ("Deleted %d of %d session(s)"):format(deleted, #doomed),
+                      deleted == #doomed and vim.log.levels.INFO or vim.log.levels.WARN,
+                      { id = "codecompanion_delete" }
+                    )
+                    session_picker(all)
+                  end)
+                end)()
               end)
-            end)()
+            end)
           end)
         end,
       },
@@ -1195,8 +1302,9 @@ local function save_chats()
     local used = session and is_used(chat)
     local input = chat.ui.input.bufnr
     local draft = vim.api.nvim_buf_is_loaded(input) and chat.ui.input:get_prompt() or chat._draft or ""
-    if draft == "" and chat._loaded then -- loaded but not drawn yet: its draft goes in when it is
-      draft = chat._loaded.draft or ""
+    local pending_draw = chat._loaded or chat._drawing
+    if draft == "" and pending_draw then -- loaded but not drawn yet: its draft goes in when it is
+      draft = pending_draw.draft or ""
     end
     pending = pending or (chat._restoring and not used)
     if used or draft ~= "" then
