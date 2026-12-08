@@ -22,9 +22,15 @@ local function pick_agent(on_pick)
 end
 
 -- Advertise form/url elicitation so agents ask their multiple-choice questions through
--- answer_elicitation() (Claude even disables AskUserQuestion without it).
-local function with_questions(adapter)
+-- answer_elicitation() (Claude even disables AskUserQuestion without it), and silence the agent's
+-- own `agent-notify` hooks: Neovim sends the alerts for its chats itself (see alert()).
+local function for_nvim(adapter)
   adapter.parameters.clientCapabilities.elicitation = { form = vim.empty_dict(), url = vim.empty_dict() }
+  adapter.env = vim.tbl_extend("force", adapter.env or {}, {
+    AGENT_NOTIFY = function()
+      return "off"
+    end,
+  })
   return adapter
 end
 
@@ -41,6 +47,27 @@ local function open_chats()
   return vim.tbl_map(function(entry)
     return entry.chat
   end, require("codecompanion.interactions.chat").buf_get_chat())
+end
+
+-- Alerts for chats in Neovim (their agents run with AGENT_NOTIFY=off, see for_nvim): a desktop
+-- notification through `agent-notify` while Neovim is unfocused (as OpenCode's TUI does), and the
+-- workmux status of this tmux window (working / waiting / done) for its sidebar and dashboard.
+local focused, busy, registered = true, {}, false
+local function alert(agent, message, status)
+  if vim.env.TMUX and vim.fn.executable("workmux") == 1 then
+    local cmd = { "workmux", "set-window-status", next(busy) and status == "done" and "working" or status }
+    if registered then
+      vim.system(cmd)
+    else
+      registered = true
+      vim.system({ "workmux", "register-agent" }, {}, function()
+        vim.system(cmd)
+      end)
+    end
+  end
+  if message and not focused and vim.fn.executable("agent-notify") == 1 then
+    vim.system({ "agent-notify", agent, message, vim.fn.getcwd() })
+  end
 end
 
 local function can_delete(conn)
@@ -191,6 +218,117 @@ local function current_chat()
   return package.loaded["codecompanion"] and require("codecompanion").last_chat() or nil
 end
 
+-- Agent bar: the open chats in a bar on the chat window, numbered for <leader>a1..9 (oldest first),
+-- the shown one highlighted and ● on those still working; <C-^> in a chat flips to the previous one.
+local function numbered_chats()
+  local chats = open_chats()
+  table.sort(chats, function(a, b)
+    return a.bufnr < b.bufnr
+  end)
+  return chats
+end
+
+function _G.codecompanion_agent_bar()
+  local shown = vim.api.nvim_win_get_buf(vim.g.statusline_winid or 0)
+  local parts = {}
+  for i, chat in ipairs(numbered_chats()) do
+    local title = chat.title and (" · " .. vim.fn.strcharpart(chat.title, 0, 18)) or ""
+    local item = (" %d %s%s%s "):format(
+      i,
+      chat.adapter.formatted_name,
+      title,
+      (chat.current_request or chat._turn_in_progress) and " ●" or ""
+    )
+    table.insert(parts, (chat.bufnr == shown and "%#TabLineSel#" or "%#TabLine#") .. item:gsub("%%", "%%%%"))
+  end
+  return table.concat(parts) .. "%#TabLineFill#"
+end
+
+local chat_mru = {} -- chat buffers, most recently shown first
+
+local function jump_to_chat(n)
+  local chat = numbered_chats()[n]
+  if not chat then
+    return vim.notify("No AI chat " .. n, vim.log.levels.WARN)
+  end
+  show_chat(chat)
+end
+
+local function flip_chat()
+  local current = current_chat()
+  local open = {}
+  for _, chat in ipairs(open_chats()) do
+    open[chat.bufnr] = chat
+  end
+  for _, bufnr in ipairs(chat_mru) do
+    if open[bufnr] and open[bufnr] ~= current then
+      return show_chat(open[bufnr])
+    end
+  end
+  vim.notify("No other AI chat", vim.log.levels.WARN)
+end
+
+-- Chat windows get the agent bar and feed the MRU list; it leaves a window with another buffer.
+-- (A new chat buffer gets its filetype only after it is shown, hence FileType too.)
+local function track_chat_windows()
+  local bar = "%{%v:lua.codecompanion_agent_bar()%}"
+  vim.api.nvim_create_autocmd({ "BufWinEnter", "FileType" }, {
+    callback = function(ev)
+      local chat = vim.bo[ev.buf].filetype == "codecompanion"
+      for _, win in ipairs(vim.fn.win_findbuf(ev.buf)) do
+        if chat then
+          vim.wo[win].winbar = bar
+        elseif vim.wo[win].winbar == bar then
+          vim.wo[win].winbar = ""
+        end
+      end
+      if chat then
+        chat_mru = vim.tbl_filter(function(b)
+          return b ~= ev.buf
+        end, chat_mru)
+        table.insert(chat_mru, 1, ev.buf)
+      end
+    end,
+  })
+end
+
+-- Zoom: the chat (history and prompt) alone in a tab of its own; again goes back to its pane.
+local function zoom_chat()
+  local registry = require("codecompanion.interactions.shared.registry")
+  local origin = vim.t.codecompanion_zoom
+  if origin then
+    if #vim.api.nvim_list_tabpages() == 1 then
+      return vim.notify("The zoomed chat is the only tab", vim.log.levels.WARN)
+    end
+    local chat = current_chat()
+    if chat and chat.ui:is_visible() then
+      registry.get(chat.bufnr).hide({ keep_window = true })
+    end
+    vim.cmd("tabclose")
+    if vim.api.nvim_tabpage_is_valid(origin) then
+      vim.api.nvim_set_current_tabpage(origin)
+    end
+    return chat and show_chat(chat)
+  end
+  local chat = current_chat()
+  if not chat then
+    vim.cmd("CodeCompanionChat Toggle")
+    chat = current_chat()
+  end
+  local tab = vim.api.nvim_get_current_tabpage()
+  if chat.ui:is_visible() then
+    local wins = #vim.api.nvim_tabpage_list_wins(vim.api.nvim_win_get_tabpage(chat.ui.winnr))
+    if wins <= 2 then -- chat and its prompt are all there is: already full size
+      return vim.api.nvim_set_current_win(chat.ui.winnr)
+    end
+    registry.get(chat.bufnr).hide()
+  end
+  vim.cmd("tabnew")
+  vim.bo.bufhidden = "wipe"
+  vim.t.codecompanion_zoom = tab
+  registry.get(chat.bufnr).open({ winnr = vim.api.nvim_get_current_win() })
+end
+
 -- Your prompts in a chat (resumed history included), oldest first: { line, lines }. A prompt is
 -- what sits under a "## Me" header, minus the context blockquote CodeCompanion puts first.
 local function user_prompts(chat)
@@ -330,7 +468,13 @@ end
 local function chat_for(agent_name, lister)
   for _, chat in ipairs(open_chats()) do
     local conn = chat.acp_connection
-    if chat.adapter.name == agent_name and conn and conn.session_id and not is_used(chat) then
+    if
+      chat.adapter.name == agent_name
+      and conn
+      and conn.session_id
+      and not is_used(chat)
+      and chat.ui.input:get_prompt() == "" -- keep a chat holding a draft for that draft
+    then
       return chat
     end
   end
@@ -349,22 +493,45 @@ local function chat_for(agent_name, lister)
   return chat
 end
 
+-- Put an unsent prompt saved with the chat back into its (empty) input
+local function set_draft(chat, draft)
+  if draft and draft ~= "" and chat.ui.input:get_prompt() == "" then
+    chat.ui.input:add_prompt(draft)
+  end
+end
+
 -- Open the chosen session in the chat pane: the chat it is already open in, or a chat that loads it.
+-- opts: show = false keeps it hidden; draft = text for the input once loaded. Returns the chat.
 local function open_session(item, opts)
-  local show = not (opts and opts.show == false)
+  opts = opts or {}
   if item.chat then
-    return show and show_chat(item.chat)
+    if opts.show ~= false then
+      show_chat(item.chat)
+    end
+    return item.chat
   end
   local chat = chat_for(item.agent.name, listers[item.agent.name])
-  if show then
+  if opts.show ~= false then
     show_chat(chat)
   end
   local function load()
+    if opts.draft then -- loading clears the input, so put the draft back once it is done
+      vim.api.nvim_create_autocmd("User", {
+        pattern = "CodeCompanionACPChatRestored",
+        callback = function(ev)
+          if ev.data and ev.data.bufnr == chat.bufnr then
+            set_draft(chat, opts.draft)
+            return true
+          end
+        end,
+      })
+    end
     resume_chosen(chat, item.session)
     warm_listers() -- replace the lister this chat may have taken
   end
   if chat.acp_connection and chat.acp_connection.session_id then
-    return load()
+    load()
+    return chat
   end
   -- a new chat gets its (empty) session right after it is created; load once it exists
   vim.api.nvim_create_autocmd("User", {
@@ -376,6 +543,7 @@ local function open_session(item, opts)
       end
     end,
   })
+  return chat
 end
 
 -- Pick an agent (with its session count), then one of its sessions; "All agents" lists them together.
@@ -454,8 +622,10 @@ end
 -- `<key>_custom` fields (Claude's per-question "Other" box) are offered as "Type my own answer".
 local function answer_elicitation(conn, msg)
   local params = msg.params or {}
+  alert(conn.adapter.formatted_name, "Has a question", "waiting")
   local function reply(result)
     conn:send_result(msg.id, result)
+    alert(nil, nil, "working")
   end
   if params.mode == "url" then
     return vim.ui.select(
@@ -644,11 +814,13 @@ local function patch_connection()
   function approval.request(chat, opts)
     local on_done = request(chat, opts) -- also prepends the "view" choice to opts.choices
     local answered = false
+    alert(chat.adapter.formatted_name, "Needs your approval", "waiting")
     vim.api.nvim_create_autocmd("User", {
       pattern = "CodeCompanionToolApprovalFinished",
       callback = function(ev)
         if ev.data and ev.data.bufnr == chat.bufnr then
           answered = true
+          alert(nil, nil, "working")
           return true
         end
       end,
@@ -725,21 +897,25 @@ local function chats_file()
 end
 
 local function save_chats()
-  local saved = {}
+  local saved, pending = {}, false
   for _, chat in ipairs(open_chats()) do
     local conn = chat.acp_connection
-    if conn and conn.session_id and is_used(chat) then
+    local used = conn and conn.session_id and is_used(chat)
+    local draft = chat.ui.input:get_prompt()
+    pending = pending or (chat._restoring and not used)
+    if used or draft ~= "" then
       table.insert(saved, {
         agent = chat.adapter.name,
-        sessionId = conn.session_id,
-        title = chat.title,
+        sessionId = used and conn.session_id or nil, -- an unused chat's empty session is deleted on quit
+        title = used and chat.title or nil,
         visible = chat.ui:is_visible(),
+        draft = draft ~= "" and draft or nil,
       })
     end
   end
-  -- no used chat this time (e.g. AI not touched, or quit before a restore finished): keep the
-  -- previous record instead of forgetting it
-  if #saved > 0 then
+  -- nothing to save: forget the record, unless no chat is open (AI not touched) or a restore is
+  -- still loading (quit right after start), where the previous record still holds
+  if #saved > 0 or (#open_chats() > 0 and not pending) then
     local file = chats_file()
     vim.fn.mkdir(vim.fs.dirname(file), "p")
     vim.fn.writefile({ vim.json.encode(saved) }, file)
@@ -759,25 +935,35 @@ local function restore_chats(open_default)
   end)
   saved = ok and type(saved) == "table" and saved or {}
   local open = chats_by_session()
+  -- sessions first, so a draft-only chat (a new chat with an unsent prompt) can't be taken to load one
+  table.sort(saved, function(a, b)
+    return a.sessionId ~= nil and b.sessionId == nil
+  end)
   for _, entry in ipairs(saved) do
     local agent = vim.iter(agents):find(function(a)
       return a.name == entry.agent
     end)
-    if agent and agent_available(agent.name) and not open[entry.sessionId] and not restoring[entry.sessionId] then
-      restoring[entry.sessionId] = true
-      open_session(
-        { agent = agent, session = { sessionId = entry.sessionId, title = entry.title } },
-        { show = entry.visible }
-      )
+    local key = entry.sessionId or ("draft:%s:%s"):format(entry.agent, entry.draft)
+    if agent and agent_available(agent.name) and not open[entry.sessionId or ""] and not restoring[key] then
+      restoring[key] = true
+      if entry.sessionId then
+        local chat = open_session(
+          { agent = agent, session = { sessionId = entry.sessionId, title = entry.title } },
+          { show = entry.visible, draft = entry.draft }
+        )
+        chat._restoring = true -- save_chats keeps the old record while this still loads
+      else
+        local chat = chat_for(agent.name, listers[agent.name])
+        set_draft(chat, entry.draft)
+        if entry.visible then
+          show_chat(chat)
+        end
+      end
     end
   end
-  if
-    open_default
-    and #saved == 0
-    and not vim.iter(open_chats()):any(function(c)
-      return c.ui:is_visible()
-    end)
-  then
+  if open_default and not vim.iter(open_chats()):any(function(c)
+    return c.ui:is_visible()
+  end) then
     vim.cmd("CodeCompanionChat Toggle")
   end
 end
@@ -788,7 +974,8 @@ local function chat_status()
   return chat and ("󰚩 %s · %s"):format(chat.adapter.formatted_name, chat.title or "new session") or ""
 end
 
--- Spinner notification while an agent works on a prompt (from <C-s> until the reply ends).
+-- Spinner notification while an agent works on a prompt (from <C-s> until the reply ends), plus
+-- alert() for the desktop and workmux.
 local function show_progress()
   local frames = { "⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏" }
   local timers = {}
@@ -804,6 +991,8 @@ local function show_progress()
       end
       local frame, timer = 0, assert(vim.uv.new_timer())
       timers[data.id] = timer
+      busy[data.id] = true
+      alert(nil, nil, "working")
       timer:start(
         0,
         120,
@@ -831,11 +1020,14 @@ local function show_progress()
         return
       end
       timers[data.id] = nil
+      busy[data.id] = nil
       timer:stop()
       timer:close()
       local failed = data.status == "error"
+      local cancelled = data.status == "cancelled"
+      alert(name(data), not cancelled and (failed and "Failed" or "Turn finished") or nil, "done")
       vim.notify(
-        name(data) .. (data.status == "cancelled" and " cancelled" or failed and " failed" or " done"),
+        name(data) .. (cancelled and " cancelled" or failed and " failed" or " done"),
         failed and vim.log.levels.ERROR or vim.log.levels.INFO,
         { id = "codecompanion_" .. data.id, title = "CodeCompanion", icon = failed and "✗" or "✓", timeout = 2000 }
       )
@@ -851,7 +1043,17 @@ return {
     cmd = { "CodeCompanion", "CodeCompanionChat", "CodeCompanionActions" },
     keys = {
       { "<leader>a", "", desc = "+ai", mode = { "n", "x" } },
-      { "<leader>ac", "<cmd>CodeCompanionChat Toggle<cr>", desc = "Toggle AI chat" },
+      {
+        "<leader>ac",
+        function()
+          if #open_chats() == 0 then
+            restore_chats(true) -- first time: this project's saved chats (and drafts), else a new one
+          else
+            vim.cmd("CodeCompanionChat Toggle")
+          end
+        end,
+        desc = "Toggle AI chat",
+      },
       { "<leader>aa", "<cmd>CodeCompanionChat Add<cr>", mode = "x", desc = "Add selection to AI chat" },
       { "<leader>an", "<cmd>CodeCompanionChat<cr>", desc = "New AI chat" },
       { "<leader>ah", new_chat_with_agent, desc = "New AI chat with agent…" },
@@ -859,25 +1061,35 @@ return {
       { "<leader>ad", delete_session, desc = "Delete AI session…" },
       { "<leader>af", find_prompt, desc = "Find my prompt in the AI chat" },
       { "<leader>ap", "<cmd>CodeCompanionActions<cr>", mode = { "n", "x" }, desc = "AI action palette" },
+      { "<leader>az", zoom_chat, desc = "Zoom AI chat (toggle)" },
+      unpack(vim.tbl_map(function(n)
+        return {
+          "<leader>a" .. n, -- <leader>1..9 belong to Harpoon
+          function()
+            jump_to_chat(n)
+          end,
+          desc = "AI chat " .. n,
+        }
+      end, { 1, 2, 3, 4, 5, 6, 7, 8, 9 })),
     },
     opts = {
       adapters = {
         acp = {
           opts = { show_presets = false },
           opencode = function()
-            return with_questions(require("codecompanion.adapters").extend("opencode", {}))
+            return for_nvim(require("codecompanion.adapters").extend("opencode", {}))
           end,
           claude_code = function() -- `claude-agent-acp` reuses the `claude` login
-            return with_questions(require("codecompanion.adapters").extend("claude_code", {}))
+            return for_nvim(require("codecompanion.adapters").extend("claude_code", {}))
           end,
           codex = function()
-            return with_questions(require("codecompanion.adapters").extend("codex", {
+            return for_nvim(require("codecompanion.adapters").extend("codex", {
               defaults = { auth_method = "chat-gpt" }, -- the `codex` login; "api-key" uses OPENAI_API_KEY
             }))
           end,
           agy = function()
             local helpers = require("codecompanion.adapters.acp.helpers")
-            return with_questions({
+            return for_nvim({
               name = "agy",
               formatted_name = "Antigravity",
               type = "acp",
@@ -929,6 +1141,11 @@ return {
               end,
               description = "Previous answer (history) / recall previous prompt (empty input)",
             },
+            flip_chat = {
+              modes = { n = { "<C-^>", "<C-6>" } },
+              callback = flip_chat,
+              description = "Previous AI chat (like <C-^> for buffers)",
+            },
             prompt_next = {
               modes = { n = "<C-n>" },
               callback = function(chat)
@@ -947,14 +1164,22 @@ return {
     end,
     init = function()
       show_progress()
-      vim.api.nvim_create_autocmd("User", {
-        pattern = "PersistenceSavePre",
-        callback = function()
-          if package.loaded["codecompanion"] then
-            save_chats()
-          end
+      vim.api.nvim_create_autocmd({ "FocusGained", "FocusLost" }, {
+        callback = function(ev)
+          focused = ev.event == "FocusGained"
         end,
       })
+      -- save the chats with LazyVim's session (before mksession), or on quit when no session is
+      -- active (persistence.nvim starts with the first file); once per quit
+      local quit_saved = false
+      local function save()
+        if package.loaded["codecompanion"] and not quit_saved then
+          quit_saved = vim.v.exiting ~= vim.NIL
+          save_chats()
+        end
+      end
+      vim.api.nvim_create_autocmd("User", { pattern = "PersistenceSavePre", callback = save })
+      vim.api.nvim_create_autocmd("VimLeavePre", { callback = save })
       vim.api.nvim_create_autocmd("User", {
         pattern = "PersistenceLoadPost",
         callback = function()
@@ -965,6 +1190,8 @@ return {
           end
         end,
       })
+      track_chat_windows()
+      vim.api.nvim_create_user_command("CodeCompanionZoom", zoom_chat, { desc = "Zoom the AI chat (toggle)" })
       -- sesh's editor window: the chats saved for this cwd, or a fresh chat
       vim.api.nvim_create_user_command("CodeCompanionRestore", function()
         restore_chats(true)

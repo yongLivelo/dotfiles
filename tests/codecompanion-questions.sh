@@ -19,7 +19,10 @@ local Connection = require("codecompanion.acp")
 local out = {}
 local function run(answers)
   local sent, asked = nil, {}
-  local conn = setmetatable({ send_result = function(_, _, result) sent = result end }, { __index = Connection })
+  local conn = setmetatable({
+    adapter = { formatted_name = "Claude Code" },
+    send_result = function(_, _, result) sent = result end,
+  }, { __index = Connection })
   local function next_answer(prompt)
     table.insert(asked, prompt)
     return table.remove(answers, 1)
@@ -70,7 +73,8 @@ vim.fn.writefile({ out.order, out.full, out.own, out.cancel }, vim.env.OUT)
 vim.cmd("qa!")
 LUA
 
-OUT="$work/out" timeout 60 nvim --headless -c "luafile $work/t.lua" >/dev/null 2>&1
+# no $TMUX, so the test never sets the real workmux window status
+OUT="$work/out" timeout 60 env -u TMUX nvim --headless -c "luafile $work/t.lua" >/dev/null 2>&1
 mapfile -t got <"$work/out" 2>/dev/null
 source "$repo/tests/lib.sh"
 check "Color,How,How,Pick,Pick,Pick" "${got[0]:-}" 'fields asked in natural order, a non-number asked again'

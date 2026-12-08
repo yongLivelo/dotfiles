@@ -132,6 +132,7 @@ return {
           { icon = " ", key = "r", desc = "Recent Files", action = ":lua Snacks.dashboard.pick('oldfiles')" },
           { icon = " ", key = "c", desc = "Config", action = ":lua Snacks.dashboard.pick('files', {cwd = vim.fn.stdpath('config')})" },
           { icon = " ", key = "s", desc = "Restore Session", section = "session" },
+          { icon = "󰚩 ", key = "a", desc = "AI Chat", action = function() vim.cmd("CodeCompanionRestore") vim.cmd("CodeCompanionZoom") end },
           { icon = " ", key = "x", desc = "Lazy Extras", action = ":LazyExtras" },
           { icon = "󰒲 ", key = "l", desc = "Lazy", action = ":Lazy" },
           { icon = " ", key = "C", desc = "Competitest", action = ":CompetiTest receive problem" },
