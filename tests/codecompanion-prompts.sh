@@ -1,0 +1,66 @@
+#!/bin/bash
+
+# CodeCompanion prompt navigation (.config/nvim/lua/plugins/codecompanion.lua) in headless
+# Neovim: in the prompt input <C-p>/<C-n> recall earlier prompts (newest first, stop at the
+# oldest, past the newest back to empty, never over your own draft); in the chat history they
+# jump between answers. Needs the Neovim config with CodeCompanion installed.
+# usage: tests/codecompanion-prompts.sh
+
+set -u
+repo=$(dirname -- "$(readlink -f -- "$0")")/..
+work=$(mktemp -d "${TMPDIR:-/tmp}/cc-prompts-test.XXXXXX") || exit 1
+trap 'rm -rf -- "$work"' EXIT
+
+cat >"$work/t.lua" <<'LUA'
+vim.notify = function() end
+local out = {}
+vim.cmd("CodeCompanionChat adapter=opencode")
+local chat = require("codecompanion").last_chat()
+local input = chat.ui.input
+-- write prompts the way sending does (no agent involved)
+local function say(lines)
+  vim.api.nvim_buf_set_lines(input.bufnr, 0, -1, false, lines)
+  chat.prompt:_write_to_chat_buffer()
+end
+say({ "first question", "second line" })
+chat:add_buf_message({ role = "llm", content = "answer one" })
+say({ "second question" })
+chat:add_buf_message({ role = "llm", content = "answer two" })
+local function key(k) vim.api.nvim_feedkeys(vim.keycode(k), "mx", false) end
+local function text() return table.concat(vim.api.nvim_buf_get_lines(input.bufnr, 0, -1, false), "|") end
+
+vim.api.nvim_set_current_win(input.winnr)
+vim.cmd("stopinsert")
+for _, k in ipairs({ "<C-p>", "<C-p>", "<C-p>", "<C-n>", "<C-n>" }) do
+  key(k)
+  table.insert(out, text())
+end
+vim.api.nvim_buf_set_lines(input.bufnr, 0, -1, false, { "my draft" })
+key("<C-p>")
+table.insert(out, text())
+
+vim.api.nvim_set_current_win(chat.ui.winnr)
+vim.api.nvim_win_set_cursor(0, { vim.api.nvim_buf_line_count(chat.bufnr), 0 })
+local jumps = {}
+for _, k in ipairs({ "<C-p>", "<C-p>", "<C-n>" }) do
+  key(k)
+  table.insert(jumps, vim.fn.getline("."):match("^## ") and "answer" or vim.fn.getline("."))
+end
+table.insert(out, table.concat(jumps, ","))
+vim.fn.writefile(out, vim.env.OUT)
+vim.cmd("qa!")
+LUA
+
+OUT="$work/out" timeout 60 nvim --headless -c "luafile $work/t.lua" >/dev/null 2>&1
+mapfile -t got <"$work/out" 2>/dev/null
+source "$repo/tests/lib.sh"
+check "second question" "${got[0]:-}" '<C-p> recalls the newest prompt'
+check "first question|second line" "${got[1]:-}" '<C-p> again recalls the older, multi-line prompt'
+check "first question|second line" "${got[2]:-}" '<C-p> stops at the oldest'
+check "second question" "${got[3]:-}" '<C-n> moves back to the newer prompt'
+check "" "${got[4]-x}" '<C-n> past the newest clears the prompt'
+check "my draft" "${got[5]:-}" 'a typed draft is never replaced'
+check "answer,answer,answer" "${got[6]:-}" 'in the history <C-p>/<C-n> land on answers'
+
+[ "$fails" = 0 ] && echo "ok: codecompanion prompts"
+exit "$fails"

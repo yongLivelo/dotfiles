@@ -180,6 +180,136 @@ local function show_chat(chat)
   registry.get(chat.bufnr).open()
 end
 
+-- The chat shown in this tab, else the last one used
+local function current_chat()
+  local tab = vim.api.nvim_get_current_tabpage()
+  for _, chat in ipairs(open_chats()) do
+    if chat.ui:is_visible() and vim.api.nvim_win_get_tabpage(chat.ui.winnr) == tab then
+      return chat
+    end
+  end
+  return package.loaded["codecompanion"] and require("codecompanion").last_chat() or nil
+end
+
+-- Your prompts in a chat (resumed history included), oldest first: { line, lines }. A prompt is
+-- what sits under a "## Me" header, minus the context blockquote CodeCompanion puts first.
+local function user_prompts(chat)
+  local header = "## " .. require("codecompanion.config").interactions.chat.roles.user
+  local lines = vim.api.nvim_buf_get_lines(chat.bufnr, 0, -1, false)
+  local prompts, i = {}, 1
+  while i <= #lines do
+    if lines[i] == header then
+      local first, body = nil, {}
+      i = i + 1
+      while i <= #lines and not lines[i]:match("^## ") do
+        if first or (lines[i] ~= "" and not lines[i]:match("^>")) then
+          first = first or i
+          table.insert(body, lines[i])
+        end
+        i = i + 1
+      end
+      while #body > 0 and (body[#body] == "" or body[#body] == "---") do
+        table.remove(body)
+      end
+      if first then
+        table.insert(prompts, { line = first, lines = body })
+      end
+    else
+      i = i + 1
+    end
+  end
+  return prompts
+end
+
+-- Fuzzy-find the prompts you sent in the current chat; picking one shows the chat and puts the
+-- cursor on that prompt.
+local function find_prompt()
+  local chat = current_chat()
+  if not chat then
+    return vim.notify("No AI chat open", vim.log.levels.WARN)
+  end
+  local items = {}
+  for _, prompt in ipairs(user_prompts(chat)) do
+    local text = vim.tbl_map(vim.trim, prompt.lines)
+    -- newest first; pos is {row, col} as Snacks previews and jumps expect
+    table.insert(items, 1, { text = table.concat(text, " "), buf = chat.bufnr, pos = { prompt.line, 0 } })
+  end
+  if #items == 0 then
+    return vim.notify("No prompts in this chat yet", vim.log.levels.INFO)
+  end
+  Snacks.picker.pick({
+    title = "My prompts · " .. chat.adapter.formatted_name,
+    items = items,
+    format = "text",
+    preview = "file",
+    confirm = function(picker, item)
+      picker:close()
+      if item then
+        show_chat(chat)
+        vim.api.nvim_win_set_cursor(chat.ui.winnr, item.pos)
+        vim.cmd("normal! zt")
+      end
+    end,
+  })
+end
+
+-- <C-p>/<C-n>: in the chat history, jump to the previous/next answer; in an empty prompt (or one
+-- holding a recalled prompt), cycle through your earlier prompts, newest first, past the newest
+-- back to an empty prompt.
+local function prompt_nav(chat, dir)
+  if vim.api.nvim_get_current_buf() == chat.bufnr then
+    local user_header = "## " .. require("codecompanion.config").interactions.chat.roles.user
+    local lines = vim.api.nvim_buf_get_lines(chat.bufnr, 0, -1, false)
+    local i = vim.fn.line(".") + dir
+    while i >= 1 and i <= #lines do
+      if lines[i]:match("^## ") and lines[i] ~= user_header then
+        vim.api.nvim_win_set_cursor(0, { i, 0 })
+        return vim.cmd("normal! zt")
+      end
+      i = i + dir
+    end
+    return vim.notify(dir < 0 and "No earlier answer" or "No later answer", vim.log.levels.INFO)
+  end
+
+  local input = chat.ui.input
+  if not input then
+    return
+  end
+  local text = table.concat(vim.api.nvim_buf_get_lines(input.bufnr, 0, -1, false), "\n")
+  if text ~= "" and text ~= chat._recalled then
+    return vim.notify("Clear the prompt first to recall an earlier one", vim.log.levels.WARN)
+  end
+  local prompts = user_prompts(chat)
+  if #prompts == 0 then
+    return vim.notify("No earlier prompts in this chat", vim.log.levels.INFO)
+  end
+  local index = math.max(1, ((text ~= "" and chat._recall_index) or (#prompts + 1)) + dir)
+  if index > #prompts then
+    chat._recall_index, chat._recalled = nil, nil
+    return vim.api.nvim_buf_set_lines(input.bufnr, 0, -1, false, {})
+  end
+  local lines = prompts[index].lines
+  vim.api.nvim_buf_set_lines(input.bufnr, 0, -1, false, lines)
+  chat._recall_index, chat._recalled = index, table.concat(lines, "\n")
+  vim.api.nvim_win_set_cursor(0, { #lines, 0 })
+end
+
+-- A prompt sent while the agent is busy is queued (chat._btw) until the turn ends; show it in the
+-- prompt window's bar so it isn't forgotten.
+local function show_queue(chat)
+  local input = chat.ui and chat.ui.input
+  if not (input and input:is_visible()) then
+    return
+  end
+  local queued = chat._btw
+  vim.wo[input.winnr].winbar = queued
+      and ("%%#DiagnosticWarn#⏳ Queued, sent when %s finishes:%%* %s"):format(
+        chat.adapter.formatted_name,
+        vim.trim(queued:match("[^\n]*")):gsub("%%", "%%%%")
+      )
+    or ""
+end
+
 -- Load an already chosen session through CodeCompanion's own `/resume`: its list is narrowed to
 -- that session (see patch_connection) and its picker answered once.
 local function resume_chosen(chat, session)
@@ -204,7 +334,12 @@ local function chat_for(agent_name, lister)
       return chat
     end
   end
-  local chat = require("codecompanion.interactions.chat").new({ adapter = agent_name, hidden = true })
+  require("codecompanion") -- set up (lazy-loads) the plugin when called before any chat existed
+  local chat = require("codecompanion.interactions.chat").new({
+    adapter = agent_name,
+    hidden = true,
+    buffer_context = require("codecompanion.utils.context").get(vim.api.nvim_get_current_buf(), {}),
+  })
   if lister and lister:is_ready() then
     listers[agent_name] = nil
     lister.chat = chat
@@ -215,12 +350,15 @@ local function chat_for(agent_name, lister)
 end
 
 -- Open the chosen session in the chat pane: the chat it is already open in, or a chat that loads it.
-local function open_session(item)
+local function open_session(item, opts)
+  local show = not (opts and opts.show == false)
   if item.chat then
-    return show_chat(item.chat)
+    return show and show_chat(item.chat)
   end
   local chat = chat_for(item.agent.name, listers[item.agent.name])
-  show_chat(chat)
+  if show then
+    show_chat(chat)
+  end
   local function load()
     resume_chosen(chat, item.session)
     warm_listers() -- replace the lister this chat may have taken
@@ -499,6 +637,46 @@ local function patch_connection()
       return not open[s.sessionId]
     end, session_list(self, opts))
   end
+  -- Permission requests (accept / always accept / reject / cancel) are answered with keys typed in
+  -- the chat (g1..g4); also offer the same choices as a popup. Whichever is used first wins.
+  local approval = require("codecompanion.interactions.chat.helpers.approval_prompt")
+  local request = approval.request
+  function approval.request(chat, opts)
+    local on_done = request(chat, opts) -- also prepends the "view" choice to opts.choices
+    local answered = false
+    vim.api.nvim_create_autocmd("User", {
+      pattern = "CodeCompanionToolApprovalFinished",
+      callback = function(ev)
+        if ev.data and ev.data.bufnr == chat.bufnr then
+          answered = true
+          return true
+        end
+      end,
+    })
+    -- first line of the request as plain text: drop markdown emphasis and backslash escapes
+    local what = vim.trim(((opts.prompt or ""):gsub("[`*]", ""):gsub("\\(%p)", "%1")):match("[^\n]*"))
+    vim.schedule(function()
+      if answered then
+        return
+      end
+      vim.ui.select(opts.choices, {
+        prompt = (opts.title or "Permission") .. (what ~= "" and (": " .. what) or ""),
+        format_item = function(choice)
+          return ("%s  (%s)"):format(choice.label, choice.keymap)
+        end,
+      }, function(choice)
+        if not choice or answered then
+          return
+        end
+        if not choice.preview then
+          on_done(choice.label)
+        end
+        choice.callback()
+      end)
+    end)
+    return on_done
+  end
+
   -- CodeCompanion drops requests it doesn't know (leaving the agent waiting); answer questions here
   local handle = Connection.handle_incoming_request_or_notification
   function Connection:handle_incoming_request_or_notification(msg)
@@ -509,6 +687,23 @@ local function patch_connection()
     end
     return handle(self, msg)
   end
+  -- keep the queued-prompt bar in step with the queue
+  local Chat = require("codecompanion.interactions.chat")
+  for _, name in ipairs({ "btw", "_inject_btw" }) do
+    local original = Chat[name]
+    Chat[name] = function(self, ...)
+      local result = original(self, ...)
+      show_queue(self)
+      return result
+    end
+  end
+  local SplitPrompt = require("codecompanion.interactions.chat.prompt.split")
+  local restore_queued = SplitPrompt.restore_queued
+  function SplitPrompt:restore_queued()
+    restore_queued(self)
+    show_queue(self.chat)
+  end
+
   local load_session = Connection.load_session
   function Connection:load_session(session_id, opts)
     -- only the session a chat connected with is empty; a session it loaded before is real
@@ -522,19 +717,75 @@ local function patch_connection()
   end
 end
 
--- Lualine: agent and session of the chat in this tab (or the last chat), e.g. "󰚩 Claude Code · Fix the parser"
-local function chat_status()
-  local tab, shown = vim.api.nvim_get_current_tabpage(), nil
+-- Chats survive LazyVim's session (persistence.nvim): on save, remember each used chat's agent and
+-- session for this cwd and close the chat windows (mksession would keep them as empty windows); on
+-- load, reopen those sessions as chats, showing the one that was visible.
+local function chats_file()
+  return vim.fn.stdpath("state") .. "/codecompanion-chats/" .. vim.fn.getcwd():gsub("[/\\:]", "%%") .. ".json"
+end
+
+local function save_chats()
+  local saved = {}
   for _, chat in ipairs(open_chats()) do
-    if chat.ui:is_visible() and vim.api.nvim_win_get_tabpage(chat.ui.winnr) == tab then
-      shown = chat
+    local conn = chat.acp_connection
+    if conn and conn.session_id and is_used(chat) then
+      table.insert(saved, {
+        agent = chat.adapter.name,
+        sessionId = conn.session_id,
+        title = chat.title,
+        visible = chat.ui:is_visible(),
+      })
     end
   end
-  shown = shown or (package.loaded["codecompanion"] and require("codecompanion").last_chat())
-  if not shown then
-    return ""
+  -- no used chat this time (e.g. AI not touched, or quit before a restore finished): keep the
+  -- previous record instead of forgetting it
+  if #saved > 0 then
+    local file = chats_file()
+    vim.fn.mkdir(vim.fs.dirname(file), "p")
+    vim.fn.writefile({ vim.json.encode(saved) }, file)
   end
-  return ("󰚩 %s · %s"):format(shown.adapter.formatted_name, shown.title or "new session")
+  local registry = require("codecompanion.interactions.shared.registry")
+  for _, chat in ipairs(open_chats()) do
+    if chat.ui:is_visible() and #vim.api.nvim_tabpage_list_wins(0) > 1 then
+      pcall(registry.get(chat.bufnr).hide)
+    end
+  end
+end
+
+local restoring = {}
+local function restore_chats(open_default)
+  local ok, saved = pcall(function()
+    return vim.json.decode(table.concat(vim.fn.readfile(chats_file()), ""))
+  end)
+  saved = ok and type(saved) == "table" and saved or {}
+  local open = chats_by_session()
+  for _, entry in ipairs(saved) do
+    local agent = vim.iter(agents):find(function(a)
+      return a.name == entry.agent
+    end)
+    if agent and agent_available(agent.name) and not open[entry.sessionId] and not restoring[entry.sessionId] then
+      restoring[entry.sessionId] = true
+      open_session(
+        { agent = agent, session = { sessionId = entry.sessionId, title = entry.title } },
+        { show = entry.visible }
+      )
+    end
+  end
+  if
+    open_default
+    and #saved == 0
+    and not vim.iter(open_chats()):any(function(c)
+      return c.ui:is_visible()
+    end)
+  then
+    vim.cmd("CodeCompanionChat Toggle")
+  end
+end
+
+-- Lualine: agent and session of the chat in this tab (or the last chat), e.g. "󰚩 Claude Code · Fix the parser"
+local function chat_status()
+  local chat = current_chat()
+  return chat and ("󰚩 %s · %s"):format(chat.adapter.formatted_name, chat.title or "new session") or ""
 end
 
 -- Spinner notification while an agent works on a prompt (from <C-s> until the reply ends).
@@ -606,6 +857,7 @@ return {
       { "<leader>ah", new_chat_with_agent, desc = "New AI chat with agent…" },
       { "<leader>as", switch_session, desc = "Switch AI session…" },
       { "<leader>ad", delete_session, desc = "Delete AI session…" },
+      { "<leader>af", find_prompt, desc = "Find my prompt in the AI chat" },
       { "<leader>ap", "<cmd>CodeCompanionActions<cr>", mode = { "n", "x" }, desc = "AI action palette" },
     },
     opts = {
@@ -656,7 +908,11 @@ return {
         http = { opts = { show_presets = false } },
       },
       -- prompt in its own split under the chat; the history above stays read-only
-      display = { chat = { input = { layout = "split" } } },
+      display = { chat = { window = { width = 0.6 }, input = { layout = "split" } } },
+      -- `/` completes the agent's own commands, skills and MCP prompts (as in the agent TUIs);
+      -- CodeCompanion's own slash commands (/file, /buffer, /resume…) move to `\`, and its `@`
+      -- tools (unused by ACP agents) to `&`, so `@` completes files (lua/ai_chat_files.lua)
+      opts = { triggers = { acp_slash_commands = "/", slash_commands = "\\", tools = "&" } },
       interactions = {
         chat = {
           adapter = "opencode",
@@ -665,6 +921,20 @@ return {
               modes = { n = "<Esc>", i = "<Esc>" },
               callback = esc_interrupt,
               description = "Esc Esc stops the agent",
+            },
+            prompt_previous = {
+              modes = { n = "<C-p>" },
+              callback = function(chat)
+                prompt_nav(chat, -1)
+              end,
+              description = "Previous answer (history) / recall previous prompt (empty input)",
+            },
+            prompt_next = {
+              modes = { n = "<C-n>" },
+              callback = function(chat)
+                prompt_nav(chat, 1)
+              end,
+              description = "Next answer (history) / recall next prompt (input)",
             },
           },
         },
@@ -677,6 +947,28 @@ return {
     end,
     init = function()
       show_progress()
+      vim.api.nvim_create_autocmd("User", {
+        pattern = "PersistenceSavePre",
+        callback = function()
+          if package.loaded["codecompanion"] then
+            save_chats()
+          end
+        end,
+      })
+      vim.api.nvim_create_autocmd("User", {
+        pattern = "PersistenceLoadPost",
+        callback = function()
+          if vim.uv.fs_stat(chats_file()) then
+            vim.schedule(function()
+              restore_chats(false)
+            end)
+          end
+        end,
+      })
+      -- sesh's editor window: the chats saved for this cwd, or a fresh chat
+      vim.api.nvim_create_user_command("CodeCompanionRestore", function()
+        restore_chats(true)
+      end, { desc = "Reopen this project's saved AI chats (or a new chat)" })
       -- Quitting doesn't close chats, so the agent never drops an unused chat's empty session
       -- (closing a chat does); delete those on the way out.
       vim.api.nvim_create_autocmd("VimLeavePre", {
@@ -711,6 +1003,20 @@ return {
     end,
   },
   {
+    -- CodeCompanion lists commands and skills as "Function" items; without this, accepting one
+    -- appends "()" (`/ponytail-review()`)
+    "saghen/blink.cmp",
+    opts = {
+      completion = {
+        accept = { auto_brackets = { blocked_filetypes = { "codecompanion", "codecompanion_chat_input" } } },
+      },
+      sources = {
+        providers = { ai_chat_files = { name = "Files", module = "ai_chat_files" } },
+        per_filetype = { codecompanion_chat_input = { inherit_defaults = true, "ai_chat_files" } },
+      },
+    },
+  },
+  {
     "nvim-lualine/lualine.nvim",
     opts = function(_, opts)
       table.insert(opts.sections.lualine_x, 1, {
@@ -723,6 +1029,14 @@ return {
   },
   {
     "MeanderingProgrammer/render-markdown.nvim",
-    opts = { file_types = { "markdown", "codecompanion" } },
+    opts = {
+      file_types = { "markdown", "codecompanion" },
+      -- In the read-only chat history, keep every table row a real, rendered line: wrapping wide
+      -- tables draws them as virtual lines the cursor can't enter, and anti-conceal swaps the row
+      -- under the cursor back to raw markdown; both made the cursor jump around in tables.
+      overrides = {
+        filetype = { codecompanion = { anti_conceal = { enabled = false }, pipe_table = { wrap = false } } },
+      },
+    },
   },
 }

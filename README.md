@@ -140,7 +140,7 @@ git clone https://github.com/tmux-plugins/tpm ~/.tmux/plugins/tpm
 
 1. Log in once in each CLI: `opencode auth login`, `claude`, `agy`, `codex login`.
 2. All four have the same skills (your own and mattpocock/UI-UX Pro Max from `~/.agents/skills`, superpowers and ponytail as plugins), open `$EDITOR` with `Ctrl-E`, scroll half a page with `Ctrl-Alt-U`/`Ctrl-Alt-D` (Neovim too), use Tokyo Night, and send a desktop notification when a turn finishes or needs input (see "AI agents" in `AGENTS.md` for where each setting lives).
-3. In Neovim, CodeCompanion chats with any of them over ACP: `<leader>ac` toggles the chat, `<leader>ah` picks the agent, `<leader>aa` (visual) adds the selection, `<leader>as` switches the chat pane to any session (pick the agent, then the session, including ones started in the agent's own TUI) and `<leader>ad` deletes one. You type in a prompt split under the read-only chat; `Esc` `Esc` stops the agent, its multiple-choice questions open as popups, and lualine shows the agent and session.
+3. In Neovim, CodeCompanion chats with any of them over ACP: `<leader>ac` toggles the chat, `<leader>ah` picks the agent, `<leader>aa` (visual) adds the selection, `<leader>as` switches the chat pane to any session (pick the agent, then the session, including ones started in the agent's own TUI) and `<leader>ad` deletes one. You type in a prompt split under the read-only chat: `/` completes the agent's commands and skills, `@` files, `<C-p>`/`<C-n>` recall prompts (or jump between answers in the history), `<leader>af` finds a prompt, `Esc` `Esc` stops the agent, and permission requests and multiple-choice questions open as popups. Chats come back with LazyVim's session; lualine shows the agent and session.
 4. agy replaces its stowed `settings.json` symlink when you change a setting such as the model; copy the change into the repo, delete the live file and restow. Codex and Claude write through their symlinks, so their changes just appear as repo diffs.
 
 ### Yazi
@@ -212,7 +212,7 @@ Set up the Resolve MCP server (for external scripting) with:
 npx davinci-resolve-mcp setup
 ```
 
-Before importing media, run `.local/bin/to_resolve [-d]` to stream-copy video and convert AAC audio tracks to PCM (`.mov` / `.wav`, skipping files without AAC audio). It works on the whole current folder; it refuses a filename argument and skips symlinks so their targets stay untouched.
+Before importing media, run `.local/bin/to_resolve [-d]` to stream-copy video and convert any audio Resolve can't decode (AAC, Opus, Vorbis, MP3…) to PCM (`.mov`, `.mkv` for AV1/VP9 video, `.wav` for audio-only; files already PCM are skipped). It works on the whole current folder; it refuses a filename argument and skips symlinks so their targets stay untouched.
 
 ### Manim
 
@@ -242,4 +242,4 @@ source .venv/bin/activate.fish
 
 ## 7. Tests
 
-Run `tests/trash.sh`, `tests/to_resolve.sh`, `tests/godot-nvim.sh`, `tests/vscode-task-gen.sh`, `tests/yazi-plugins.sh`, `tests/pre-commit.sh`, `tests/agent-skills-link.sh`, and `tests/codecompanion-questions.sh` from the repo root.
+Run `tests/trash.sh`, `tests/to_resolve.sh`, `tests/godot-nvim.sh`, `tests/vscode-task-gen.sh`, `tests/yazi-plugins.sh`, `tests/pre-commit.sh`, `tests/agent-skills-link.sh`, `tests/codecompanion-questions.sh`, and `tests/codecompanion-prompts.sh` from the repo root.
