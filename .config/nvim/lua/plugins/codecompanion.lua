@@ -1588,6 +1588,8 @@ return {
       },
       -- prompt in its own split under the chat; the history above stays read-only
       display = { chat = { window = { width = 0.6 }, input = { layout = "split" } } },
+      -- the agents load AGENTS.md/CLAUDE.md themselves; CodeCompanion's rules would paste them again
+      rules = { opts = { chat = { enabled = false } } },
       -- `/` completes the agent's own commands, skills and MCP prompts (as in the agent TUIs);
       -- CodeCompanion's own slash commands (/file, /buffer, /resume…) move to `\`, and its `@`
       -- tools (unused by ACP agents) to `&`, so `@` completes files (lua/ai_chat_files.lua)
