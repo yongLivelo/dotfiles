@@ -90,7 +90,7 @@ stow --no-folding .           # --restow to refresh, --delete to undo
 
 `--no-folding` links files, never a whole directory: without it, a fresh home gets `~/.local` as one symlink into the repo, and every program that writes there (Neovim plugins, the installers below) writes into git.
 
-`.stow-local-ignore` keeps `others/`, `tests/`, `.githooks/`, and `dotfiles_development_todo_list.md` out of `$HOME`. `others/` (wallpapers, vimium theme) is tracked but not stowed; configs point at `~/dotfiles/others/` directly.
+`.stow-local-ignore` keeps `others/`, `tests/`, `.githooks/`, and `dotfiles_development_todo_list.md` out of `$HOME`. `others/` (wallpapers, Vimium C settings export with its Tokyo Night theme and nvim-style keys) is tracked but not stowed; configs point at `~/dotfiles/others/` directly.
 
 ## 4. Shell & Terminal
 
