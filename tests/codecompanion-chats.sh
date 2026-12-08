@@ -3,7 +3,8 @@
 # CodeCompanion chat switching (.config/nvim/lua/plugins/codecompanion.lua) in headless Neovim:
 # the agent bar on the chat window, <leader>a1..a9 and <C-^> between chats, the zoom tab
 # (:CodeCompanionZoom in and out), and an unsent prompt saved on quit and put back by
-# <leader>ac in a fresh Neovim. Needs the Neovim config with CodeCompanion and `opencode` installed.
+# <leader>ac in a fresh Neovim, even after a throwaway chat in a Neovim that never restored.
+# Needs the Neovim config with CodeCompanion and `opencode` installed.
 # usage: tests/codecompanion-chats.sh
 
 set -u
@@ -52,6 +53,13 @@ vim.fn.writefile(out, vim.env.OUT)
 vim.cmd("qa!")
 LUA
 
+# a throwaway chat in a Neovim that never restored: quitting must not forget the saved record
+cat >"$work/throwaway.lua" <<'LUA'
+vim.notify = function() end
+vim.cmd("CodeCompanionChat adapter=opencode")
+vim.cmd("qa!")
+LUA
+
 cat >"$work/restore.lua" <<'LUA'
 vim.notify = function() end
 vim.api.nvim_feedkeys(vim.keycode(" ac"), "mx", false) -- no chat open yet: restores the saved ones
@@ -68,6 +76,7 @@ cd "$work/project" || exit 1
 export XDG_STATE_HOME="$work/state"
 # no $TMUX, so the test never sets the real workmux window status
 OUT="$work/out" timeout 60 env -u TMUX nvim --headless -c "luafile $work/switch.lua" >/dev/null 2>&1
+timeout 60 env -u TMUX nvim --headless -c "luafile $work/throwaway.lua" >/dev/null 2>&1
 OUT="$work/out2" timeout 60 env -u TMUX nvim --headless -c "luafile $work/restore.lua" >/dev/null 2>&1
 mapfile -t got <"$work/out" 2>/dev/null
 mapfile -t again <"$work/out2" 2>/dev/null
@@ -77,7 +86,7 @@ check "first" "${got[1]:-}" '<leader>a1 shows the first chat'
 check "second" "${got[2]:-}" '<C-^> flips back to the previous chat'
 check "2 tabs, 2 windows, second" "${got[3]:-}" 'zoom puts the chat and its prompt alone in a new tab'
 check "1 tabs, 4 windows, second" "${got[4]:-}" 'zoom again closes that tab and shows the chat in its pane'
-check "half-written|question" "${again[0]:-}" 'the unsent prompt is back after a restart'
+check "half-written|question" "${again[0]:-}" 'the unsent prompt is back after a restart (and a throwaway chat in between)'
 check "true" "${again[1]:-}" 'its chat is shown'
 
 [ "$fails" = 0 ] && echo "ok: codecompanion chats"

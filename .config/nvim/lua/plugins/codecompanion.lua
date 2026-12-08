@@ -896,8 +896,20 @@ local function chats_file()
   return vim.fn.stdpath("state") .. "/codecompanion-chats/" .. vim.fn.getcwd():gsub("[/\\:]", "%%") .. ".json"
 end
 
+local function read_chats()
+  local ok, saved = pcall(function()
+    return vim.json.decode(table.concat(vim.fn.readfile(chats_file()), ""))
+  end)
+  return ok and type(saved) == "table" and saved or {}
+end
+
+local restoring = {}
 local function save_chats()
-  local saved, pending = {}, false
+  -- chats of an agent that can't start now (Codex logged out) were never reopened: keep them
+  local saved = vim.tbl_filter(function(entry)
+    return not agent_available(entry.agent)
+  end, read_chats())
+  local pending = false
   for _, chat in ipairs(open_chats()) do
     local conn = chat.acp_connection
     local used = conn and conn.session_id and is_used(chat)
@@ -913,9 +925,9 @@ local function save_chats()
       })
     end
   end
-  -- nothing to save: forget the record, unless no chat is open (AI not touched) or a restore is
-  -- still loading (quit right after start), where the previous record still holds
-  if #saved > 0 or (#open_chats() > 0 and not pending) then
+  -- nothing to save: forget the record only if this Neovim reopened it (and the restore finished);
+  -- a throwaway chat in a Neovim that never restored leaves the previous record alone
+  if #saved > 0 or (next(restoring) and not pending) then
     local file = chats_file()
     vim.fn.mkdir(vim.fs.dirname(file), "p")
     vim.fn.writefile({ vim.json.encode(saved) }, file)
@@ -928,12 +940,8 @@ local function save_chats()
   end
 end
 
-local restoring = {}
 local function restore_chats(open_default)
-  local ok, saved = pcall(function()
-    return vim.json.decode(table.concat(vim.fn.readfile(chats_file()), ""))
-  end)
-  saved = ok and type(saved) == "table" and saved or {}
+  local saved = read_chats()
   local open = chats_by_session()
   -- sessions first, so a draft-only chat (a new chat with an unsent prompt) can't be taken to load one
   table.sort(saved, function(a, b)
