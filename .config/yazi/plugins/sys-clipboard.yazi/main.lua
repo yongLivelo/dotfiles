@@ -340,10 +340,20 @@ function M:paste()
 		if name then
 			local dest_url = cwd_url:join(name)
 			local dest = tostring(dest_url)
+			-- compared as written (symlinked paths aren't resolved)
+			local source = src:gsub("/+$", "")
 
 			local existing = fs.cha(dest_url)
 			local backup = nil
-			if existing then
+			if dest:sub(1, #source + 1) == source .. "/" then
+				-- inside itself: copy_dir would list the new copy and copy it into itself without end
+				table.insert(errors, name .. ": can't paste a folder into itself")
+				goto continue
+			elseif dest == source then
+				-- pasted where it came from: keep both, as "name (1)" (overwrite would move the source away)
+				dest = self:unique_name(cwd_url, name)
+				dest_url = Url(dest)
+			elseif existing then
 				local choice = apply_all
 				if not choice then
 					choice, apply_all = self:ask_conflict(name, #paths > 1)

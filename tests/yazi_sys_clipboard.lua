@@ -1,0 +1,187 @@
+-- Self-check for sys-clipboard.yazi's paste (runs with plain lua on a real temp dir, yazi APIs
+-- stubbed): a folder pasted into itself is refused, a file pasted where it came from is kept as
+-- "name (1)", overwrite replaces and leaves no backup, a failed copy puts the original back, and a
+-- folder copies with its contents.
+-- usage: lua tests/yazi_sys_clipboard.lua
+
+local fails = 0
+local function check(expect, got, name)
+  if expect == got then
+    return
+  end
+  io.stderr:write("FAIL: " .. name .. "\n  expect: " .. tostring(expect) .. "\n  got:    " .. tostring(got) .. "\n")
+  fails = fails + 1
+end
+
+local work = (os.getenv("TMPDIR") or "/tmp") .. "/yazi-clip-test." .. tostring(math.random(100000, 999999))
+local function sh(cmd)
+  local ok = os.execute(cmd)
+  return ok == true or ok == 0
+end
+local function q(p)
+  return "'" .. p:gsub("'", "'\\''") .. "'"
+end
+local function writef(p, s)
+  local f = assert(io.open(p, "w"))
+  f:write(s)
+  f:close()
+end
+local function readf(p)
+  local f = io.open(p, "r")
+  if not f then
+    return nil
+  end
+  local s = f:read("*a")
+  f:close()
+  return s
+end
+local function ls(dir)
+  local p = io.popen("ls -A " .. q(dir) .. " 2>/dev/null | tr '\\n' ' '")
+  local s = p:read("*a")
+  p:close()
+  return s
+end
+
+-- yazi stubs
+local UrlMeta = {}
+UrlMeta.__index = UrlMeta
+UrlMeta.__tostring = function(u)
+  return u.path
+end
+function UrlMeta:join(name)
+  return setmetatable({ path = self.path .. "/" .. name }, UrlMeta)
+end
+_G.Url = function(p)
+  return setmetatable({ path = tostring(p) }, UrlMeta)
+end
+local notes, answers, copy_fails = {}, {}, false
+_G.cx = { active = { current = { cwd = work } } }
+_G.ya = {
+  sync = function(fn)
+    return function(...)
+      return fn({}, ...)
+    end
+  end,
+  target_os = function()
+    return "linux"
+  end,
+  input = function()
+    return table.remove(answers, 1), 1
+  end,
+  notify = function(n)
+    table.insert(notes, n.content)
+  end,
+  emit = function() end,
+  dbg = function() end,
+  err = function() end,
+}
+_G.fs = {
+  cha = function(url)
+    local p = tostring(url)
+    if not sh("test -e " .. q(p) .. " || test -L " .. q(p)) then
+      return nil
+    end
+    return { is_dir = sh("test -d " .. q(p)) }
+  end,
+  copy = function(from, to)
+    if copy_fails then
+      return false, "disk full"
+    end
+    return sh("cp -- " .. q(tostring(from)) .. " " .. q(tostring(to))), "cp failed"
+  end,
+  create = function(_, url)
+    return sh("mkdir -p -- " .. q(tostring(url))), "mkdir failed"
+  end,
+  read_dir = function(url)
+    local entries = {}
+    local p = io.popen("ls -A " .. q(tostring(url)))
+    for name in p:lines() do
+      local child = url:join(name)
+      table.insert(entries, { name = name, url = child, cha = { is_dir = sh("test -d " .. q(tostring(child))) } })
+    end
+    p:close()
+    return entries
+  end,
+  remove = function(kind, url)
+    return sh("rm " .. (kind == "dir_all" and "-rf" or "-f") .. " -- " .. q(tostring(url)))
+  end,
+}
+_G.Command = function(prog)
+  local t = { prog = prog, args = {} }
+  function t:arg(a)
+    for _, v in ipairs(type(a) == "table" and a or { a }) do
+      table.insert(self.args, v)
+    end
+    return self
+  end
+  function t:output()
+    local cmd = q(self.prog)
+    for _, a in ipairs(self.args) do
+      cmd = cmd .. " " .. q(tostring(a))
+    end
+    return { status = { success = sh(cmd .. " >/dev/null 2>&1") }, stdout = "", stderr = "" }
+  end
+  return t
+end
+
+local M = dofile((arg[0]:match("^(.*)/tests/[^/]+$") or ".") .. "/.config/yazi/plugins/sys-clipboard.yazi/main.lua")
+-- paste these paths into `cwd`, as if they were on the clipboard
+local function paste(cwd, paths, replies)
+  notes, answers = {}, replies or {}
+  cx.active.current.cwd = cwd
+  M.paste_linux = function()
+    return paths, nil
+  end
+  M:paste()
+  return table.concat(notes, " | ")
+end
+
+sh("rm -rf " .. q(work) .. " && mkdir -p " .. q(work))
+
+-- 1) a folder pasted into itself is refused, nothing is created
+sh("mkdir -p " .. q(work .. "/proj/sub"))
+writef(work .. "/proj/a.txt", "A")
+local msg = paste(work .. "/proj", { work .. "/proj" })
+check(true, msg:find("can't paste a folder into itself", 1, true) ~= nil, "into itself: refused")
+check("a.txt sub ", ls(work .. "/proj"), "into itself: nothing created")
+msg = paste(work .. "/proj/sub", { work .. "/proj" })
+check(true, msg:find("can't paste a folder into itself", 1, true) ~= nil, "into its subfolder: refused")
+check("", ls(work .. "/proj/sub"), "into its subfolder: nothing created")
+
+-- 2) a file pasted where it came from is kept as "name (1)", without asking
+sh("mkdir -p " .. q(work .. "/same"))
+writef(work .. "/same/notes.txt", "N")
+msg = paste(work .. "/same", { work .. "/same/notes.txt" })
+check("N", readf(work .. "/same/notes.txt"), "same place: original kept")
+check("N", readf(work .. "/same/notes (1).txt"), "same place: copy as notes (1).txt")
+check("Pasted 1 file(s)", msg, "same place: no error")
+
+-- 3) overwrite replaces a different file and leaves no backup
+sh("mkdir -p " .. q(work .. "/a") .. " " .. q(work .. "/b"))
+writef(work .. "/a/x.txt", "NEW")
+writef(work .. "/b/x.txt", "OLD")
+paste(work .. "/b", { work .. "/a/x.txt" }, { "o" })
+check("NEW", readf(work .. "/b/x.txt"), "overwrite: replaced")
+check("x.txt ", ls(work .. "/b"), "overwrite: no backup left")
+
+-- 4) a failed copy puts the original back
+writef(work .. "/b/x.txt", "OLD")
+copy_fails = true
+msg = paste(work .. "/b", { work .. "/a/x.txt" }, { "o" })
+copy_fails = false
+check("OLD", readf(work .. "/b/x.txt"), "failed overwrite: original restored")
+check("x.txt ", ls(work .. "/b"), "failed overwrite: no backup left")
+check(true, msg:find("disk full", 1, true) ~= nil, "failed overwrite: error shown")
+
+-- 5) a folder copies with its contents
+sh("mkdir -p " .. q(work .. "/dest"))
+paste(work .. "/dest", { work .. "/proj" })
+check("A", readf(work .. "/dest/proj/a.txt"), "folder: file copied")
+check(true, sh("test -d " .. q(work .. "/dest/proj/sub")), "folder: subfolder copied")
+
+sh("rm -rf " .. q(work))
+if fails == 0 then
+  print("ok: yazi sys-clipboard")
+else
+  os.exit(1)
+end

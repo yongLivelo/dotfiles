@@ -162,7 +162,8 @@ Then:
 ### Yazi
 
 - `u`/`U` run unified undo/redo (`action-history.yazi`, falling back to `trash-undo`/`trash-redo`) across tracked file creation (`a`), rename, move, paste, and trash.
-- `<C-p>` (`sys-clipboard.yazi`) pastes files or clipboard images (via `wl-paste`, `xclip`, or `pngpaste`) into the active directory.
+- `<C-p>` (`sys-clipboard.yazi`) pastes files or clipboard images (via `wl-paste`, `xclip`, or `pngpaste`) into the active directory; a folder pasted into itself is refused, and a file pasted where it came from is kept as `name (1)`.
+- `c` `a` `a` (`compress.yazi`) archives the selected files.
 
 ### Godot
 
