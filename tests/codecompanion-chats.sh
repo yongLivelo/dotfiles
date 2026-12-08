@@ -1,9 +1,10 @@
 #!/bin/bash
 
 # CodeCompanion chat switching (.config/nvim/lua/plugins/codecompanion.lua) in headless Neovim:
-# the agent bar on the chat window only while two chats are open, <C-^> between chats, the zoom tab
-# (:CodeCompanionZoom in and out), and an unsent prompt saved on quit and put back by
-# <leader>ac in a fresh Neovim, even after a throwaway chat in a Neovim that never restored.
+# the agent bar (only while two chats are open), <C-^>, <leader>a1 and ]a between chats, the zoom
+# tab (:CodeCompanionZoom in and out), a saved session the agent no longer has (skipped without an
+# error, its draft kept), and an unsent prompt saved on quit and put back by <leader>ac in a fresh
+# Neovim, even after a throwaway chat in a Neovim that never restored.
 # Needs the Neovim config with CodeCompanion and `opencode` installed.
 # usage: tests/codecompanion-chats.sh
 
@@ -43,6 +44,12 @@ table.insert(out, shown())
 vim.api.nvim_set_current_win(first.ui.winnr)
 key("<C-^>")
 table.insert(out, shown())
+vim.cmd("wincmd t")
+key(" a1")
+table.insert(out, shown())
+vim.api.nvim_set_current_win(first.ui.winnr)
+key("]a")
+table.insert(out, shown())
 -- zoom in: the chat alone in a new tab; zoom out: back in the first tab's pane
 vim.cmd("CodeCompanionZoom")
 table.insert(out, ("%d tabs, %d windows, %s"):format(#vim.api.nvim_list_tabpages(), #vim.api.nvim_tabpage_list_wins(0), shown()))
@@ -77,24 +84,52 @@ vim.fn.writefile({ chat.ui.input:get_prompt():gsub("\n", "|"), tostring(chat.ui:
 vim.cmd("qa!")
 LUA
 
+# a saved session the agent no longer has: skipped without an error, its draft kept, and dropped
+# from the record on quit
+cat >"$work/vanished.lua" <<'LUA'
+local errors = {}
+vim.notify = function(msg, level)
+  if level == vim.log.levels.ERROR then table.insert(errors, msg) end
+end
+vim.cmd("CodeCompanionRestore")
+vim.wait(20000, function()
+  local chat = package.loaded["codecompanion"] and require("codecompanion").last_chat()
+  return chat and chat.ui.input:get_prompt() ~= "" and not chat._restoring
+end)
+local chat = require("codecompanion").last_chat()
+vim.fn.writefile({ tostring(#errors), chat and chat.ui.input:get_prompt() or "" }, vim.env.OUT)
+vim.cmd("qa!")
+LUA
+mkdir -p "$work/gone" "$work/state/nvim/codecompanion-chats"
+gone_record="$work/state/nvim/codecompanion-chats/$(printf %s "$work/gone" | tr '/' '%').json"
+echo '[{"agent":"opencode","sessionId":"ses_doesnotexist","title":"Gone","visible":true,"draft":"keep me"}]' >"$gone_record"
+
 cd "$work/project" || exit 1
 export XDG_STATE_HOME="$work/state"
 # no $TMUX, so the test never sets the real workmux window status
 OUT="$work/out" timeout 60 env -u TMUX nvim --headless -c "luafile $work/switch.lua" >/dev/null 2>&1
 timeout 60 env -u TMUX nvim --headless -c "luafile $work/throwaway.lua" >/dev/null 2>&1
 OUT="$work/out2" timeout 60 env -u TMUX nvim --headless -c "luafile $work/restore.lua" >/dev/null 2>&1
+(cd "$work/gone" && OUT="$work/out3" timeout 60 env -u TMUX nvim --headless -c "luafile $work/vanished.lua" >/dev/null 2>&1)
+mapfile -t gone <"$work/out3" 2>/dev/null
 mapfile -t got <"$work/out" 2>/dev/null
 mapfile -t again <"$work/out2" 2>/dev/null
 source "$repo/tests/lib.sh"
 check "[]" "${got[0]:-}" 'one chat: no agent bar'
-check " OpenCode  OpenCode" "${got[1]:-}" 'two chats: the agent bar lists both'
+check " 1 OpenCode  2 OpenCode" "${got[1]:-}" 'two chats: the agent bar lists both, numbered'
 check "first" "${got[2]:-}" '<C-^> flips to the previous chat'
 check "second" "${got[3]:-}" '<C-^> again flips back'
-check "2 tabs, 2 windows, second" "${got[4]:-}" 'zoom puts the chat and its prompt alone in a new tab'
-check "1 tabs, 4 windows, second" "${got[5]:-}" 'zoom again closes that tab and shows the chat in its pane'
-check "[]" "${got[6]:-}" 'closing the other chat removes the bar'
+check "first" "${got[4]:-}" '<leader>a1 shows chat 1'
+check "second" "${got[5]:-}" ']a shows the next chat'
+check "2 tabs, 2 windows, second" "${got[6]:-}" 'zoom puts the chat and its prompt alone in a new tab'
+check "1 tabs, 4 windows, second" "${got[7]:-}" 'zoom again closes that tab and shows the chat in its pane'
+check "[]" "${got[8]:-}" 'closing the other chat removes the bar'
 check "half-written|question" "${again[0]:-}" 'the unsent prompt is back after a restart (and a throwaway chat in between)'
 check "true" "${again[1]:-}" 'its chat is shown'
+
+check "0" "${gone[0]:-}" 'a vanished saved session gives no error'
+check "keep me" "${gone[1]:-}" 'its unsent prompt is still put back'
+check '[{"agent":"opencode","draft":"keep me","visible":true}]' "$(python3 -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1])), sort_keys=True, separators=(",", ":")))' "$gone_record" 2>/dev/null)" 'the record keeps the draft and drops the session'
 
 [ "$fails" = 0 ] && echo "ok: codecompanion chats"
 exit "$fails"
