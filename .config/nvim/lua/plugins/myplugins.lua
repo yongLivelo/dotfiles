@@ -264,6 +264,16 @@ return {
     },
   },
   {
+    -- LazyVim's markdown extra lints Markdown with markdownlint-cli2; its errors (mostly line
+    -- length) are noise in notes and READMEs, so Markdown isn't linted at all, in any folder
+    "mfussenegger/nvim-lint",
+    opts = function(_, opts)
+      opts.linters_by_ft = opts.linters_by_ft or {}
+      opts.linters_by_ft.markdown = {}
+      opts.linters_by_ft["markdown.mdx"] = {}
+    end,
+  },
+  {
     "MeanderingProgrammer/render-markdown.nvim",
     opts = {
       pipe_table = {
