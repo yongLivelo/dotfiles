@@ -68,30 +68,14 @@ yay -S google-chrome sesh-bin python-pywalfox claude-code antigravity-cli zoom x
 # oh-my-posh (theme in ~/.config/fish/theme.json)
 curl -s https://ohmyposh.dev/install.sh | bash -s
 
-# workmux
+# workmux (run `workmux setup` only after stow, see §5 "AI agents")
 curl -fsSL https://raw.githubusercontent.com/raine/workmux/main/scripts/install.sh | bash
-workmux setup  # install agent hooks/skills; rerun after adding another harness, then git diff: keep the AGENT_NOTIFY guards (AGENTS.md)
 
 # ACP adapters so Neovim (CodeCompanion) can drive Claude Code and Codex; user prefix, no sudo
 npm i -g --prefix ~/.local @agentclientprotocol/claude-agent-acp @agentclientprotocol/codex-acp
-
-# Shared third-party skills for every agent (into ~/.agents/skills, not tracked in this repo)
-npm i -g --prefix ~/.local ui-ux-pro-max-cli
-(cd ~ && uipro init --ai universal --global)  # UI/UX Pro Max; rerun with --force to update
-git clone --depth 1 https://github.com/mattpocock/skills /tmp/mattpocock-skills
-cp -r /tmp/mattpocock-skills/skills/{engineering,productivity}/*/ ~/.agents/skills/ && rm -rf /tmp/mattpocock-skills
-agent-skills-link  # link them for Claude Code and agy; rerun after any skill change
-
-# superpowers and ponytail in every harness (OpenCode: already in opencode.jsonc;
-# Claude/Codex configs already enable them, these commands fetch them)
-claude plugin marketplace add DietrichGebert/ponytail
-claude plugin install superpowers@claude-plugins-official
-claude plugin install ponytail@ponytail
-codex plugin marketplace add DietrichGebert/ponytail && codex plugin add ponytail@ponytail
-codex plugin marketplace add obra/superpowers && codex plugin add superpowers@superpowers-dev
-agy plugin install https://github.com/obra/superpowers
-agy plugin install https://github.com/DietrichGebert/ponytail
 ```
+
+The AI agents' skills, plugins and hooks are set up after stow: see §5 "AI agents".
 
 ## 3. Dotfiles (stow)
 
@@ -138,10 +122,42 @@ git clone https://github.com/tmux-plugins/tpm ~/.tmux/plugins/tpm
 
 ### AI agents: OpenCode, Claude Code, Antigravity (`agy`) & Codex
 
-1. Log in once in each CLI: `opencode auth login`, `claude`, `agy`, `codex login`.
-2. All four have the same skills (your own and mattpocock/UI-UX Pro Max from `~/.agents/skills`, superpowers and ponytail as plugins), open `$EDITOR` with `Ctrl-E`, scroll half a page with `Ctrl-Alt-U`/`Ctrl-Alt-D` (Neovim too), use Tokyo Night, and send a desktop notification when a turn finishes or needs input (see "AI agents" in `AGENTS.md` for where each setting lives).
-3. In Neovim, CodeCompanion chats with any of them over ACP: `<leader>ac` toggles the chat, `<leader>ah` picks the agent, `<leader>aa` (visual) adds the selection, `<leader>as` opens the session picker: every agent's sessions here (including ones started in the agent's own TUI); type to filter, `<Tab>` to select several, then `<CR>` opens, `<C-x>` closes and `<C-d>` deletes them (`<leader>ao` lists only the open chats). You type in a prompt split under the read-only chat: `/` completes the agent's commands and skills, `@` files, `<C-p>`/`<C-n>` recall prompts (or jump between answers in the history), `<leader>af` finds a prompt, `Esc` `Esc` stops the agent, and permission requests and multiple-choice questions open as popups. With a second chat open (a side question), a numbered bar on the chat lists them (`<leader>ab` hides it): `<leader>a1`..`<leader>a9` jump to one, and in a chat `<C-^>` flips to the previous one and `]a`/`[a` cycle, and `<leader>az` zooms the chat and prompt to the whole screen (the dashboard's `a` opens the chat zoomed). Chats and unsent prompts come back with LazyVim's session (or the first `<leader>ac`), loading in the background, even after the terminal was closed; when Claude hits its usage limit in a chat, "continue" goes out by itself a minute after the reset (unless you write in that chat first); lualine shows the agent, session and the folder the agent works in. Neovim sends the desktop alerts for its agents (when unfocused) and sets the workmux window status, so its chats show in the workmux sidebar.
-4. agy replaces its stowed `settings.json` symlink when you change a setting such as the model; copy the change into the repo, delete the live file and restow. Codex and Claude write through their symlinks, so their changes just appear as repo diffs.
+On a new machine, after stow (§3), run these once and in this order. Stow alone already gives every agent your own skills (`/push`, `socratic-tutor` in `~/.agents/skills`), the global rules, keybindings, themes, notification hooks and the list of plugins to enable; these steps add what is not in the repo. Nothing is linked automatically after that: rerun `agent-skills-link` whenever you add or remove a skill. No MCP servers are configured in this repo, so there is nothing to set up for MCP.
+
+```bash
+# 1. log in to each agent
+opencode auth login; claude; agy; codex login
+
+# 2. third-party skills into ~/.agents/skills (not tracked here), then link every skill for Claude
+#    and agy, which only read their own folders (OpenCode and Codex read ~/.agents/skills directly)
+npm i -g --prefix ~/.local ui-ux-pro-max-cli
+(cd ~ && uipro init --ai universal --global)  # UI/UX Pro Max; rerun with --force to update
+git clone --depth 1 https://github.com/mattpocock/skills /tmp/mattpocock-skills
+cp -r /tmp/mattpocock-skills/skills/{engineering,productivity}/*/ ~/.agents/skills/ && rm -rf /tmp/mattpocock-skills
+agent-skills-link
+
+# 3. fetch superpowers and ponytail (the stowed configs only enable them; OpenCode installs its
+#    npm plugins from opencode.jsonc on first start, so nothing to run for it)
+claude plugin marketplace add DietrichGebert/ponytail
+claude plugin install superpowers@claude-plugins-official
+claude plugin install ponytail@ponytail
+codex plugin marketplace add DietrichGebert/ponytail && codex plugin add ponytail@ponytail
+codex plugin marketplace add obra/superpowers && codex plugin add superpowers@superpowers-dev
+agy plugin install https://github.com/obra/superpowers
+agy plugin install https://github.com/DietrichGebert/ponytail
+# then open Codex, type /hooks once and trust ponytail's two hooks
+
+# 4. workmux hooks (it rewrites .claude/settings.json and .gemini/config/hooks.json through the
+#    stow links): check the diff and keep the agent-notify entries and the AGENT_NOTIFY guards
+workmux setup
+git -C ~/dotfiles diff
+```
+
+Then:
+
+1. All four follow the same global rules (`.agents/AGENTS.md`, linked as each agent's global rules file: never commit or push unless you ask) and have the same skills (your own and mattpocock/UI-UX Pro Max from `~/.agents/skills`, superpowers and ponytail as plugins), open `$EDITOR` with `Ctrl-E`, scroll half a page with `Ctrl-Alt-U`/`Ctrl-Alt-D` (Neovim too), use Tokyo Night, and send a desktop notification when a turn finishes or needs input (see "AI agents" in `AGENTS.md` for where each setting lives).
+2. In Neovim, CodeCompanion chats with any of them over ACP: `<leader>ac` toggles the chat, `<leader>ah` picks the agent, `<leader>aa` (visual) adds the selection, `<leader>as` opens the session picker: every agent's sessions here (including ones started in the agent's own TUI); type to filter, `<Tab>` to select several, then `<CR>` opens, `<C-x>` closes and `<C-d>` deletes them (`<leader>ao` lists only the open chats). You type in a prompt split under the read-only chat: `/` completes the agent's commands and skills, `@` files, `<C-p>`/`<C-n>` recall prompts (or jump between answers in the history), `<leader>af` finds a prompt, `Esc` `Esc` stops the agent, and permission requests and multiple-choice questions open as popups. With a second chat open (a side question), a numbered bar on the chat lists them (`<leader>ab` hides it): `<leader>a1`..`<leader>a9` jump to one, and in a chat `<C-^>` flips to the previous one and `]a`/`[a` cycle, and `<leader>az` zooms the chat and prompt to the whole screen (the dashboard's `a` opens the chat zoomed). Chats and unsent prompts come back with LazyVim's session (or the first `<leader>ac`), loading in the background, even after the terminal was closed; when Claude hits its usage limit in a chat, "continue" goes out by itself a minute after the reset (unless you write in that chat first); lualine shows the agent, session and the folder the agent works in. Neovim sends the desktop alerts for its agents (when unfocused) and sets the workmux window status, so its chats show in the workmux sidebar.
+3. agy replaces its stowed `settings.json` symlink when you change a setting such as the model; copy the change into the repo, delete the live file and restow. Codex and Claude write through their symlinks, so their changes just appear as repo diffs.
 
 ### Yazi
 
@@ -231,10 +247,10 @@ source .venv/bin/activate.fish
 1. Install OS defaults, timezone & NTP (§1).
 2. Install packages via `pacman` and `yay` (§2).
 3. Stow dotfiles: `cd ~/dotfiles && stow --no-folding .` (§3).
-4. Run standalone installers (oh-my-posh, workmux), run `workmux setup`, and set `chsh -s /usr/bin/fish` (§2, §4).
+4. Run standalone installers (oh-my-posh, workmux, ACP adapters) and set `chsh -s /usr/bin/fish` (§2, §4).
 5. Clone TPM and press `C-a I` in tmux (§4).
 6. Log in to Firefox sync.
-7. Log in to OpenCode, Claude Code, agy and Codex, then install the ACP adapters and shared skills (§2, §5).
+7. Set up the AI agents in order: log in, third-party skills + `agent-skills-link`, plugins (+ Codex `/hooks`), `workmux setup` (§5 "AI agents").
 8. Authenticate GitHub CLI (`gh auth login`).
 9. Configure KDE Plasma settings (§5).
 10. Install Canva as an offline PWA (§5).

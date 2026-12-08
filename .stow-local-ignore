@@ -1,6 +1,6 @@
 .git
 .gitignore
-AGENTS.md
+^/AGENTS\.md$
 README.md
 ^others
 ^tests
