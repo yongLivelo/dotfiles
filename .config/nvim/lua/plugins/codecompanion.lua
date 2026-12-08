@@ -1019,6 +1019,17 @@ local function show_progress()
       )
     end,
   })
+  -- a toast's float lives in the tab it was drawn in, and Snacks only moves it when its size changes:
+  -- close the running ones on a tab change (zoom) so the next frame draws them in the new tab
+  vim.api.nvim_create_autocmd("TabEnter", {
+    callback = function()
+      for id in pairs(timers) do
+        if _G.Snacks then
+          Snacks.notifier.hide("codecompanion_" .. id)
+        end
+      end
+    end,
+  })
   vim.api.nvim_create_autocmd("User", {
     pattern = "CodeCompanionRequestFinished",
     callback = function(ev)

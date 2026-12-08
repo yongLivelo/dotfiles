@@ -70,7 +70,7 @@ curl -s https://ohmyposh.dev/install.sh | bash -s
 
 # workmux
 curl -fsSL https://raw.githubusercontent.com/raine/workmux/main/scripts/install.sh | bash
-workmux setup  # install agent hooks/skills; rerun after adding another harness
+workmux setup  # install agent hooks/skills; rerun after adding another harness, then git diff: keep the AGENT_NOTIFY guards (AGENTS.md)
 
 # ACP adapters so Neovim (CodeCompanion) can drive Claude Code and Codex; user prefix, no sudo
 npm i -g --prefix ~/.local @agentclientprotocol/claude-agent-acp @agentclientprotocol/codex-acp
