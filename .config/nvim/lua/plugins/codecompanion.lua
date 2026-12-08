@@ -313,7 +313,38 @@ end
 -- Chat windows get the agent bar and feed the MRU list (a new chat buffer gets its filetype only
 -- after it is shown, hence FileType too). Prompt buffers keep a copy of their text, because a
 -- killed terminal (tmux kill-session) unloads them before the exit autocmds save the drafts.
+-- ]a / [a in the chat and prompt buffers. LazyVim's treesitter textobjects map them buffer-locally
+-- (next/previous parameter) in every buffer whose language has textobjects, markdown chats included,
+-- at FileType and again when it loads (VeryLazy), so whichever runs last wins: set ours again on
+-- entering a chat window and after those.
+local function chat_keys(buf)
+  if vim.api.nvim_buf_is_valid(buf) and vim.bo[buf].filetype:find("^codecompanion") then
+    vim.keymap.set("n", "]a", function()
+      cycle_chat(1)
+    end, { buffer = buf, desc = "Next AI chat" })
+    vim.keymap.set("n", "[a", function()
+      cycle_chat(-1)
+    end, { buffer = buf, desc = "Previous AI chat" })
+  end
+end
+
 local function track_chat_windows()
+  vim.api.nvim_create_autocmd({ "BufEnter", "FileType" }, {
+    callback = function(ev)
+      chat_keys(ev.buf)
+      vim.schedule(function() -- again after LazyVim's own FileType autocmd
+        chat_keys(ev.buf)
+      end)
+    end,
+  })
+  vim.api.nvim_create_autocmd("User", {
+    pattern = "VeryLazy",
+    callback = function()
+      vim.schedule(function()
+        vim.tbl_map(chat_keys, vim.api.nvim_list_bufs())
+      end)
+    end,
+  })
   vim.api.nvim_create_autocmd({ "BufWinEnter", "FileType" }, {
     callback = function(ev)
       update_bars()
@@ -1466,20 +1497,6 @@ return {
               modes = { n = { "<C-^>", "<C-6>" } },
               callback = flip_chat,
               description = "Previous AI chat (like <C-^> for buffers)",
-            },
-            next_chat = {
-              modes = { n = "]a" },
-              callback = function()
-                cycle_chat(1)
-              end,
-              description = "Next AI chat",
-            },
-            previous_chat = {
-              modes = { n = "[a" },
-              callback = function()
-                cycle_chat(-1)
-              end,
-              description = "Previous AI chat (bar order)",
             },
             prompt_next = {
               modes = { n = "<C-n>" },
