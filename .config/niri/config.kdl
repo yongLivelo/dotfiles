@@ -590,6 +590,10 @@ binds {
    Ctrl+Print {
         spawn "sh" "-c" "grim -o \"$(niri msg focused-output | head -n1 | sed -E 's/.*\\(([^)]+)\\).*/\\1/')\" - | satty --filename -"
     }
+    // re-edit the image in the clipboard (e.g. a screenshot already copied from satty)
+    Alt+Print hotkey-overlay-title="Edit clipboard image in Satty" {
+        spawn-sh "if type=$(wl-paste --list-types | grep -m1 '^image/'); then wl-paste --type \"$type\" | satty --filename -; else notify-send Satty 'No image in the clipboard'; fi"
+    }
 
     // Applications such as remote-desktop clients and software KVM switches may
     // request that niri stops processing the keyboard shortcuts defined here

@@ -55,6 +55,7 @@ stow --no-folding --delete .  # remove symlinks
 - Sesh sessions are defined in `.config/sesh/sesh.toml`; window layouts are fish scripts in `.config/sesh/scripts/*.fish` (`general.fish`: a `console` window with two shells and an `editor` window running Neovim with the restored session and its AI chats via `:CodeCompanionRestore`, or a new chat; workmux worktree windows open the same Neovim with chats; an agent in a tmux pane comes from `C-a A`)
 - Godot socket pinning lives in a virtual lazy.nvim spec at `.config/nvim/lua/plugins/godot.lua` (no repo, runs at startup); `options.lua` only sets `vim.g.root_spec`
 - `n` aliases `nvim`; `y` opens yazi and auto-cds on exit
+- In niri, `Print` / `Shift+Print` / `Ctrl+Print` screenshot a region / all screens / the focused monitor into Satty, and `Alt+Print` opens the clipboard image in Satty to edit it again
 - `ls` aliases `eza`
 - `imv` aliases `imv-dir` (opens directory so arrow keys cycle images); `Ctrl-r` rotates 90° clockwise and `Ctrl-Shift-R` 90° counter-clockwise
 - `cd` aliases `zoxide`

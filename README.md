@@ -175,6 +175,11 @@ Then:
 - `<C-p>` (`sys-clipboard.yazi`) pastes files or clipboard images (via `wl-paste`, `xclip`, or `pngpaste`) into the active directory; a folder pasted into itself is refused, and a file pasted where it came from is kept as `name (1)`.
 - `c` `a` `a` (`compress.yazi`) archives the selected files.
 
+### Screenshots (niri + Satty)
+
+- `Print` a region, `Shift+Print` all screens, `Ctrl+Print` the focused monitor: each opens in Satty (`grim`/`slurp`).
+- `Alt+Print` opens the image in the clipboard in Satty to edit it again (needs `wl-clipboard`; a notification says so when the clipboard holds no image).
+
 ### Godot
 
 In Editor → Editor Settings → **Text Editor → External**:
