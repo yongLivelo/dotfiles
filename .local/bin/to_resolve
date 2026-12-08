@@ -51,16 +51,20 @@ audio_fmt() {
   esac
 }
 
-has_aac() {
-  ffprobe -v error -select_streams a -show_entries stream=codec_name -of default=nw=1:nk=1 -- "$1" 2>/dev/null | grep -qx 'aac'
+audio_codecs() {
+  ffprobe -v error -select_streams a -show_entries stream=codec_name -of default=nw=1:nk=1 -- "$1" 2>/dev/null
+}
+
+# Resolve on Linux decodes PCM everywhere but not AAC, Opus or Vorbis (and is unreliable with
+# MP3/FLAC), so any audio track that isn't PCM gets converted
+needs_pcm() {
+  audio_codecs "$1" | grep -qv '^pcm_'
 }
 
 already_pcm_output() {
   local audio
-  audio=$(ffprobe -v error -select_streams a -show_entries stream=codec_name -of default=nw=1:nk=1 -- "$1" 2>/dev/null)
-  [ -n "$audio" ] || return 1
-  printf '%s\n' "$audio" | grep -q '^pcm_' || return 1
-  ! printf '%s\n' "$audio" | grep -qx 'aac'
+  audio=$(audio_codecs "$1")
+  [ -n "$audio" ] && ! printf '%s\n' "$audio" | grep -qv '^pcm_'
 }
 
 # Pick the derived output, skipping a source that already has a good output.
@@ -125,8 +129,8 @@ encode() { # <input> <output> <format> [ffmpeg args...]
   fi
 }
 
-# Stream-copy video and convert only AAC audio tracks to PCM for Resolve Studio.
-# Keep the same filename/extension for .mov/.qt/.mkv; otherwise write a .mov.
+# Stream-copy video and convert non-PCM audio tracks to PCM for Resolve Studio.
+# Keep the same filename/extension for .mov/.qt/.mkv; otherwise write a .mov (.mkv for AV1/VP8/VP9).
 for f in *.mp4 *.mov *.qt *.mkv *.webm *.avi *.m4v *.ts *.flv *.mpg *.mpeg *.wmv *.m2ts *.mts *.vob; do
   [ -f "$f" ] || continue
   # *.ts and *.mts are also TypeScript: only treat them as video when ffprobe finds a video stream
@@ -138,23 +142,28 @@ for f in *.mp4 *.mov *.qt *.mkv *.webm *.avi *.m4v *.ts *.flv *.mpg *.mpeg *.wmv
     fi
     ;;
   esac
-  if ! has_aac "$f"; then
-    echo "skip: $f (no AAC audio)"
+  if ! needs_pcm "$f"; then
+    echo "skip: $f (no audio to convert)"
     continue
   fi
   fmt=$(video_fmt "${f##*.}")
   if [ -n "$fmt" ]; then
     out="$f"
   else
-    choose_output "$f" mov || continue
+    # MOV can't hold AV1/VP8/VP9 (ffmpeg refuses), so those go to Matroska, which takes PCM too
+    case $(ffprobe -v error -select_streams V:0 -show_entries stream=codec_name -of default=nw=1:nk=1 -- "$f" 2>/dev/null) in
+    av1 | vp8 | vp9) fmt=matroska ext=mkv ;;
+    *) ext=mov ;;
+    esac
+    choose_output "$f" "$ext" || continue
   fi
 
-  # Stream-copy video and subtitles; convert only AAC audio tracks to PCM (copying other audio tracks).
+  # Stream-copy video and subtitles; convert non-PCM audio tracks to PCM (copying PCM tracks).
   maps=(-map '0:V?' -c:v copy -map '0:s?')
   i=0
   out_a=0
   while IFS= read -r acodec; do
-    if [ "$acodec" = aac ]; then
+    if [[ $acodec != pcm_* ]]; then
       if ffmpeg -nostdin -v error -i "$f" -map "0:a:$i" -t 0.001 -c:a pcm_s16le -f null - >/dev/null 2>&1; then
         maps+=(-map "0:a:$i" "-c:a:$out_a" pcm_s16le)
         out_a=$((out_a + 1))
@@ -181,11 +190,11 @@ for f in *.mp4 *.mov *.qt *.mkv *.webm *.avi *.m4v *.ts *.flv *.mpg *.mpeg *.wmv
   encode "$f" "$out" "$fmt" "${maps[@]}"
 done
 
-# Convert AAC audio-only files to PCM .wav (skipping non-AAC audio).
+# Convert audio-only files with non-PCM audio to PCM .wav (skipping ones that are PCM already).
 for f in *.mp3 *.aac *.m4a *.ogg *.opus *.flac *.wma *.wav *.aiff *.aif; do
   [ -f "$f" ] || continue
-  if ! has_aac "$f"; then
-    echo "skip: $f (no AAC audio)"
+  if ! needs_pcm "$f"; then
+    echo "skip: $f (no audio to convert)"
     continue
   fi
   fmt=$(audio_fmt "${f##*.}")

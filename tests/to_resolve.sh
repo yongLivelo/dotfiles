@@ -1,6 +1,7 @@
 #!/bin/bash
 
-# to_resolve round trip: mp4 (h264+aac) -> mov (h264 copy + pcm_s16le), non-AAC skipped,
+# to_resolve round trip: mp4 (h264+aac) -> mov (h264 copy + pcm_s16le), any non-PCM audio
+# (AAC, Opus, MP3) converted, PCM-only files skipped, AV1/VP9 video -> mkv,
 # idempotent skip, -d delete, TypeScript .ts skipped, and a failed conversion exits non-zero.
 # usage: tests/to_resolve.sh
 
@@ -38,14 +39,29 @@ status=$?
 check 0 "$status" 'second run exits 0'
 check h264 "$(codec v:0 in.mov)" 'already-converted file kept'
 
-# a video without AAC audio must be skipped
+# a video whose audio is PCM already must be skipped
 ffmpeg -v error -f lavfi -i testsrc=size=64x64:rate=10:duration=1 \
   -f lavfi -i sine=frequency=440:duration=1 -shortest \
   -c:v libx264 -c:a pcm_s16le -y noaac.mp4
 out=$("$repo/.local/bin/to_resolve" 2>&1)
-check 0 "$?" 'no-AAC video run exits 0'
-check no "$(present noaac.mov)" 'no-AAC video is skipped'
-case $out in *"skip: noaac.mp4 (no AAC audio)"*) ;; *) echo "FAIL: no-AAC skip message missing: $out"; fails=$((fails + 1)) ;; esac
+check 0 "$?" 'PCM-only video run exits 0'
+check no "$(present noaac.mov)" 'PCM-only video is skipped'
+case $out in *"skip: noaac.mp4 (no audio to convert)"*) ;; *) echo "FAIL: PCM-only skip message missing: $out"; fails=$((fails + 1)) ;; esac
+
+# Opus audio (downloaded clips) is converted too, Resolve can't decode it either
+ffmpeg -v error -f lavfi -i testsrc=size=64x64:rate=10:duration=1 \
+  -f lavfi -i sine=frequency=440:duration=1 -shortest -c:v libx264 -c:a libopus -y opus.mp4
+"$repo/.local/bin/to_resolve" >/dev/null 2>&1
+check pcm_s16le "$(codec a:0 opus.mov)" 'Opus audio converted to PCM'
+check h264 "$(codec v:0 opus.mov)" 'Opus clip video stream-copied'
+
+# VP9 video can't go in a .mov, so a webm becomes an mkv with PCM audio
+ffmpeg -v error -f lavfi -i testsrc=size=64x64:rate=10:duration=1 \
+  -f lavfi -i sine=frequency=440:duration=1 -shortest -c:v libvpx-vp9 -c:a libopus -y clip.webm
+"$repo/.local/bin/to_resolve" >/dev/null 2>&1
+check vp9 "$(codec v:0 clip.mkv)" 'VP9 video stream-copied into mkv'
+check pcm_s16le "$(codec a:0 clip.mkv)" 'webm Opus audio converted to PCM in mkv'
+check no "$(present clip.mov)" 'no mov attempted for VP9'
 
 # a newer source with the same name must replace its stale output
 clip stale.mp4
@@ -110,15 +126,15 @@ check yes "$([ -L "$work/link/clip.mov" ] && echo yes || echo no)" 'in-place sym
 check aac "$(codec a:0 "$work/link/real/clip.mov")" 'symlink target is left alone'
 case $out in *"symlink"*) ;; *) echo "FAIL: symlink warning missing: $out"; fails=$((fails + 1)) ;; esac
 
-# mixed audio tracks: only AAC is converted to PCM, non-AAC is stream-copied
+# mixed audio tracks: non-PCM (MP3) is converted, a PCM track is stream-copied as is
 ffmpeg -v error -f lavfi -i testsrc=size=64x64:rate=10:duration=1 \
   -f lavfi -i sine=frequency=440:duration=1 -f lavfi -i sine=frequency=880:duration=1 \
-  -map 0:v -map 1:a -map 2:a -c:v libx264 -c:a:0 aac -c:a:1 libmp3lame -y mixed.mov
+  -map 0:v -map 1:a -map 2:a -c:v libx264 -c:a:0 libmp3lame -c:a:1 pcm_s24le -y mixed.mov
 "$repo/.local/bin/to_resolve" >/dev/null
 status=$?
 check 0 "$status" 'mixed-audio run exits 0'
-check pcm_s16le "$(codec a:0 mixed.mov)" 'AAC track converted to PCM'
-check mp3 "$(codec a:1 mixed.mov)" 'non-AAC track stream-copied'
+check pcm_s16le "$(codec a:0 mixed.mov)" 'MP3 track converted to PCM'
+check pcm_s24le "$(codec a:1 mixed.mov)" 'PCM track stream-copied'
 
 # an AAC audio track that fails the decode probe must be dropped, not fail the whole file
 mkdir -p "$work/bad-audio/bin"
@@ -181,7 +197,7 @@ out=$("$repo/.local/bin/to_resolve" 2>&1)
 status=$?
 check 0 "$status" 'audio-only mov second run exits 0'
 check pcm_s16le "$(codec a:0 podcast.mov)" 'audio-only mov is PCM'
-case $out in *"skip: podcast.mov (no AAC audio)"*) ;; *) echo "FAIL: audio-only mov skip output: $out"; fails=$((fails + 1)) ;; esac
+case $out in *"skip: podcast.mov (no audio to convert)"*) ;; *) echo "FAIL: audio-only mov skip output: $out"; fails=$((fails + 1)) ;; esac
 
 clip del.mp4
 "$repo/.local/bin/to_resolve" -d >/dev/null
@@ -236,26 +252,26 @@ status=$?
 check 0 "$status" 'leading-dash source exits 0'
 check yes "$(present ./-dash.mov)" 'leading-dash source is converted'
 
-# standalone AAC audio: m4a -> pcm_s24le wav, then skipped on the next run; non-AAC mp3 skipped
+# standalone audio: m4a (AAC) and mp3 -> pcm_s24le wav, then skipped on the next run
 ffmpeg -v error -f lavfi -i sine=frequency=440:duration=1 -c:a aac -y tone.m4a
-ffmpeg -v error -f lavfi -i sine=frequency=440:duration=1 -c:a libmp3lame -y tone.mp3
+ffmpeg -v error -f lavfi -i sine=frequency=440:duration=1 -c:a libmp3lame -y song.mp3
 "$repo/.local/bin/to_resolve" >/dev/null
 status=$?
 check 0 "$status" 'audio run exits 0'
 check yes "$(present tone.wav)" 'm4a converted to wav'
 check pcm_s24le "$(codec a:0 tone.wav)" 'audio is PCM'
-check no "$(present tone.mp3.wav)" 'non-AAC mp3 skipped'
+check pcm_s24le "$(codec a:0 song.wav)" 'mp3 converted to wav'
 out=$("$repo/.local/bin/to_resolve" 2>&1)
 status=$?
 check 0 "$status" 'second audio run exits 0'
 check yes "$(present tone.m4a)" 'original audio kept'
-case $out in *"skip: tone.wav (no AAC audio)"*) ;; *) echo "FAIL: audio skip output: $out"; fails=$((fails + 1)) ;; esac
+case $out in *"skip: tone.wav (no audio to convert)"*) ;; *) echo "FAIL: audio skip output: $out"; fails=$((fails + 1)) ;; esac
 
 # failed conversion exits 1
 printf 'not a video\n' >bad.mp4
 "$repo/.local/bin/to_resolve" >/dev/null 2>&1
 status=$?
-check 0 "$status" 'unreadable file has no AAC and is skipped'
+check 0 "$status" 'unreadable file has no audio and is skipped'
 
 # unknown flag exits 2
 clip flag.mp4
