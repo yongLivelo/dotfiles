@@ -3,7 +3,7 @@
 # The AI session picker (session_picker in .config/nvim/lua/plugins/codecompanion.lua) in headless
 # Neovim: <leader>ao lists the open chats numbered like the agent bar, <Tab> selects, <C-x> closes
 # the selected chats and the picker comes back with the list rebuilt, <CR> shows a chat, and
-# <C-d> on a new chat (no saved session yet) deletes nothing.
+# <C-d> on a new chat (no prompt sent, so no saved session) deletes it after the Yes/No popup.
 # Needs the Neovim config with CodeCompanion and `opencode` installed.
 # usage: tests/codecompanion-sessions.sh
 
@@ -43,16 +43,21 @@ p:action("close_chats")
 vim.wait(500)
 p = picker()
 table.insert(out, #require("codecompanion.interactions.chat").buf_get_chat() .. " open; " .. texts(p))
--- a new chat has no saved session: <C-d> deletes nothing
-p:action("delete_sessions")
-vim.wait(300)
-table.insert(out, notes[#notes] or "")
 -- <CR> shows the remaining chat
-key(" ao")
-p = picker()
 p:action("confirm")
 vim.wait(300)
 table.insert(out, tostring(second.ui:is_visible() and vim.api.nvim_win_get_buf(0) == second.bufnr))
+-- a new chat (no prompt yet): <C-d> deletes it too, after the popup
+local asked
+vim.ui.select = function(choices, opts, cb) asked = opts.prompt; cb(choices[1]) end
+key(" ao")
+p = picker()
+p:action("delete_sessions")
+local function deleted()
+  return vim.iter(notes):find(function(n) return n:match("^Deleted") end)
+end
+vim.wait(2000, deleted)
+table.insert(out, #require("codecompanion.interactions.chat").buf_get_chat() .. " open; " .. tostring(asked) .. "; " .. (deleted() or ""))
 vim.fn.writefile(out, vim.env.OUT)
 vim.cmd("qa!")
 LUA
@@ -63,8 +68,8 @@ mapfile -t got <"$work/out" 2>/dev/null
 source "$repo/tests/lib.sh"
 check "open OpenCode new session  | open OpenCode new session " "${got[0]:-}" '<leader>ao lists both open chats'
 check "1 open; open OpenCode new session " "${got[1]:-}" '<C-x> closes the selected chat and the list is rebuilt'
-check "Nothing to delete (a new chat has no saved session yet)" "${got[2]:-}" '<C-d> on a new chat deletes nothing'
-check "true" "${got[3]:-}" '<CR> shows the chat'
+check "true" "${got[2]:-}" '<CR> shows the chat'
+check "0 open; Delete 1 session(s)? OpenCode · new session; Deleted 1 new chat(s)" "${got[3]:-}" '<C-d> on a new chat asks, then deletes it'
 
 [ "$fails" = 0 ] && echo "ok: codecompanion sessions"
 exit "$fails"

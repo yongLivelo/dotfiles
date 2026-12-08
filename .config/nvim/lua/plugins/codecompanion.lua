@@ -874,28 +874,40 @@ local function session_picker(all)
             local doomed = vim.tbl_filter(function(item)
               return item.sessionId ~= nil
             end, selected)
-            if #doomed == 0 then
-              return vim.notify("Nothing to delete (a new chat has no saved session yet)", vim.log.levels.INFO)
+            -- new chats (no prompt sent yet) have only their empty session, which the agent drops
+            -- when the chat closes: closing them is deleting them
+            local fresh = vim.tbl_filter(function(item)
+              return item.sessionId == nil and item.bufnr ~= nil
+            end, selected)
+            local all_items = vim.list_extend(vim.list_extend({}, doomed), fresh)
+            if #all_items == 0 then
+              return vim.notify("Nothing to delete", vim.log.levels.INFO)
             end
             local names = table.concat(
               vim.tbl_map(function(item)
                 return item.label .. " · " .. item.title
-              end, doomed),
+              end, all_items),
               ", "
             )
             -- a popup, not confirm(): that one waits in the command line and looks like a hang
             vim.ui.select({ "Yes, delete", "No" }, {
-              prompt = ("Delete %d session(s)? %s"):format(#doomed, names),
+              prompt = ("Delete %d session(s)? %s"):format(#all_items, names),
             }, function(choice)
               if choice ~= "Yes, delete" then
                 return
               end
               vim.notify(
-                ("Deleting %d session(s)…"):format(#doomed),
+                ("Deleting %d session(s)…"):format(#all_items),
                 vim.log.levels.INFO,
                 { id = "codecompanion_delete" }
               )
-              close_items(doomed, function()
+              close_items(all_items, function()
+                if #doomed == 0 then
+                  vim.notify(("Deleted %d new chat(s)"):format(#fresh), vim.log.levels.INFO, {
+                    id = "codecompanion_delete",
+                  })
+                  return session_picker(all)
+                end
                 require("codecompanion.utils.async").sync(function()
                   local deleted, unsupported = 0, {}
                   for _, item in ipairs(doomed) do
@@ -918,7 +930,7 @@ local function session_picker(all)
                         table.concat(names, ", ")
                       )
                     vim.notify(
-                      ("Deleted %d of %d session(s)"):format(deleted, #doomed) .. why,
+                      ("Deleted %d of %d session(s)"):format(deleted + #fresh, #all_items) .. why,
                       deleted == #doomed and vim.log.levels.INFO or vim.log.levels.WARN,
                       { id = "codecompanion_delete" }
                     )
