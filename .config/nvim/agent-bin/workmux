@@ -1,0 +1,15 @@
+#!/bin/sh
+# First on PATH for the agents Neovim's CodeCompanion starts (see for_nvim): the chat sets its tmux
+# window's workmux status itself, so the agents' own status hooks must do nothing there. Any other
+# workmux command goes to the real one.
+case "${1-}" in
+set-window-status | register-agent) exit 0 ;;
+esac
+self=$(dirname -- "$(readlink -f -- "$0")")
+IFS=:
+for dir in $PATH; do
+	[ "$(readlink -f -- "$dir" 2>/dev/null)" = "$self" ] && continue
+	[ -x "$dir/workmux" ] && exec "$dir/workmux" "$@"
+done
+echo "workmux: not found on PATH" >&2
+exit 127

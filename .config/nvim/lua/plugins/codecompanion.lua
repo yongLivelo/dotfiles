@@ -23,12 +23,17 @@ end
 
 -- Advertise form/url elicitation so agents ask their multiple-choice questions through
 -- answer_elicitation() (Claude even disables AskUserQuestion without it), and silence the agent's
--- own `agent-notify` hooks: Neovim sends the alerts for its chats itself (see alert()).
+-- own `agent-notify` hooks: Neovim sends the alerts for its chats itself (see alert()). Their
+-- workmux status hooks are silenced by agent-bin/workmux first on PATH, so the hooks can stay
+-- exactly as `workmux setup` writes them (it asks again on every `workmux add` otherwise).
 local function for_nvim(adapter)
   adapter.parameters.clientCapabilities.elicitation = { form = vim.empty_dict(), url = vim.empty_dict() }
   adapter.env = vim.tbl_extend("force", adapter.env or {}, {
     AGENT_NOTIFY = function()
       return "off"
+    end,
+    PATH = function()
+      return vim.fn.stdpath("config") .. "/agent-bin:" .. vim.env.PATH
     end,
   })
   return adapter

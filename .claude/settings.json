@@ -1,52 +1,73 @@
 {
-  "model": "opus",
+  "autoContinueAtUsageLimit": true,
+  "enabledPlugins": {
+    "ponytail@ponytail": true,
+    "superpowers@claude-plugins-official": true
+  },
+  "extraKnownMarketplaces": {
+    "ponytail": {
+      "source": {
+        "repo": "DietrichGebert/ponytail",
+        "source": "github"
+      }
+    }
+  },
   "hooks": {
     "Notification": [
       {
-        "matcher": "permission_prompt|elicitation_dialog",
         "hooks": [
           {
-            "type": "command",
-            "command": "[ \"$AGENT_NOTIFY\" = off ] || workmux set-window-status waiting"
-          },
-          {
-            "type": "command",
-            "command": "agent-notify 'Claude Code' 'Needs your input'"
+            "command": "agent-notify 'Claude Code' 'Needs your input'",
+            "type": "command"
           }
-        ]
+        ],
+        "matcher": "permission_prompt|elicitation_dialog"
+      },
+      {
+        "hooks": [
+          {
+            "command": "workmux set-window-status waiting",
+            "type": "command"
+          }
+        ],
+        "matcher": "permission_prompt|elicitation_dialog"
       }
     ],
     "PostToolUse": [
       {
         "hooks": [
           {
-            "type": "command",
-            "command": "[ \"$AGENT_NOTIFY\" = off ] || workmux set-window-status working"
+            "command": "workmux set-window-status working",
+            "type": "command"
           }
         ]
       }
     ],
     "SessionStart": [
       {
-        "matcher": "startup|resume|clear|fork",
         "hooks": [
           {
-            "type": "command",
-            "command": "[ \"$AGENT_NOTIFY\" = off ] || workmux register-agent"
+            "command": "workmux register-agent",
+            "type": "command"
           }
-        ]
+        ],
+        "matcher": "startup|resume|clear|fork"
       }
     ],
     "Stop": [
       {
         "hooks": [
           {
-            "type": "command",
-            "command": "[ \"$AGENT_NOTIFY\" = off ] || workmux set-window-status done"
-          },
+            "command": "agent-notify 'Claude Code' 'Turn finished'",
+            "type": "command"
+          }
+        ]
+      },
+      {
+        "hooks": [
           {
-            "type": "command",
-            "command": "agent-notify 'Claude Code' 'Turn finished'"
+            "command": "workmux set-window-status done",
+            "type": "command"
           }
         ]
       }
@@ -55,30 +76,18 @@
       {
         "hooks": [
           {
-            "type": "command",
-            "command": "[ \"$AGENT_NOTIFY\" = off ] || workmux set-window-status working"
+            "command": "workmux set-window-status working",
+            "type": "command"
           }
         ]
       }
     ]
   },
-  "enabledPlugins": {
-    "superpowers@claude-plugins-official": true,
-    "ponytail@ponytail": true
-  },
-  "extraKnownMarketplaces": {
-    "ponytail": {
-      "source": {
-        "source": "github",
-        "repo": "DietrichGebert/ponytail"
-      }
-    }
-  },
+  "model": "opus",
   "modelSettings": {
     "claude-opus-5-5": {
       "effortLevel": "medium"
     }
   },
-  "theme": "custom:tokyonight",
-  "autoContinueAtUsageLimit": true
+  "theme": "custom:tokyonight"
 }

@@ -148,7 +148,8 @@ agy plugin install https://github.com/DietrichGebert/ponytail
 # then open Codex, type /hooks once and trust ponytail's two hooks
 
 # 4. workmux hooks (it rewrites .claude/settings.json and .gemini/config/hooks.json through the
-#    stow links): check the diff and keep the agent-notify entries and the AGENT_NOTIFY guards
+#    stow links): check the diff and keep the agent-notify entries (agents inside Neovim are muted by
+#    ~/.config/nvim/agent-bin/workmux, so workmux's own hooks can stay as written)
 workmux setup
 git -C ~/dotfiles diff
 
