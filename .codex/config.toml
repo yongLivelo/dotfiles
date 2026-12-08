@@ -49,3 +49,6 @@ args = ["-y", "@playwright/mcp@latest"]
 command = "sh"
 args = ["-c", 'exec "$HOME/.local/share/davinci-resolve-mcp/venv/bin/python" "$HOME/.local/share/davinci-resolve-mcp/src/server.py"']
 env = { RESOLVE_SCRIPT_API = "/opt/resolve/Developer/Scripting", RESOLVE_SCRIPT_LIB = "/opt/resolve/libs/Fusion/fusionscript.so", PYTHONPATH = "/opt/resolve/Developer/Scripting/Modules" }
+
+[features]
+hooks = true

@@ -42,7 +42,5 @@ nerdfont: true
 agent: opencode # Changes what <agent> resolves to (default: claude)
 
 panes:
-  - command: <agent>
+  - command: "nvim -c \"lua require[[persistence]].load()\" -c CodeCompanionRestore -c 'wincmd t'"
     focus: true
-  - command: nvim
-    split: horizontal
