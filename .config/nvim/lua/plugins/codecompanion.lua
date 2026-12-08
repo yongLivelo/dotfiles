@@ -897,7 +897,7 @@ local function session_picker(all)
               )
               close_items(doomed, function()
                 require("codecompanion.utils.async").sync(function()
-                  local deleted = 0
+                  local deleted, unsupported = 0, {}
                   for _, item in ipairs(doomed) do
                     local conn = get_lister(item.agent)
                     if conn and can_delete(conn) then
@@ -907,11 +907,18 @@ local function session_picker(all)
                         timeout = 10000,
                       })
                       deleted = deleted + (done ~= nil and 1 or 0)
+                    elseif conn then
+                      unsupported[item.agent] = item.label -- by agent: open chats and listed ones label it differently
                     end
                   end
                   vim.schedule(function()
+                    local names = vim.tbl_values(unsupported)
+                    local why = #names == 0 and ""
+                      or ("\n%s can't delete sessions over ACP; delete them in its own TUI"):format(
+                        table.concat(names, ", ")
+                      )
                     vim.notify(
-                      ("Deleted %d of %d session(s)"):format(deleted, #doomed),
+                      ("Deleted %d of %d session(s)"):format(deleted, #doomed) .. why,
                       deleted == #doomed and vim.log.levels.INFO or vim.log.levels.WARN,
                       { id = "codecompanion_delete" }
                     )
