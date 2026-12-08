@@ -3,3 +3,4 @@ Name=Peaclock
 Exec=kitty peaclock %F
 Terminal=false
 Type=Application
+Icon=preferences-system-time

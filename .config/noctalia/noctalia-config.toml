@@ -124,13 +124,13 @@ wallpaper_scheme = "m3-content"
 directory = "~/dotfiles/others/backgrounds"
 
     [wallpaper.default]
-    path = "/home/julio/dotfiles/others/backgrounds/tokyonight_original.png"
+    path = "~/dotfiles/others/backgrounds/tokyonight_original.png"
 
     [wallpaper.monitors.HDMI-A-1]
-    path = "/home/julio/dotfiles/others/backgrounds/tokyonight_original.png"
+    path = "~/dotfiles/others/backgrounds/tokyonight_original.png"
 
     [wallpaper.monitors.eDP-1]
-    path = "/home/julio/dotfiles/others/backgrounds/tokyonight_original.png"
+    path = "~/dotfiles/others/backgrounds/tokyonight_original.png"
 
 [widget.Hibernate]
 glyph = "hibernate"

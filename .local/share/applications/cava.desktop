@@ -3,3 +3,4 @@ Name=Cava
 Exec=kitty cava %F
 Terminal=false
 Type=Application
+Icon=audio-x-generic

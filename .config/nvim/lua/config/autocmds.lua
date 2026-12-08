@@ -8,7 +8,8 @@
 -- e.g. vim.api.nvim_del_augroup_by_name("lazyvim_wrap_spell")
 --
 
--- prose in this repo is full of tool names; spell squiggles and markdown diagnostics are noise
+-- spell squiggles and markdownlint diagnostics are noise in Markdown (notes, READMEs full of
+-- tool names): off in every Markdown file, everywhere
 vim.api.nvim_create_autocmd("FileType", {
   pattern = { "markdown", "markdown.mdx" },
   callback = function(event)
