@@ -89,5 +89,10 @@
       "effortLevel": "medium"
     }
   },
-  "theme": "custom:tokyonight"
+  "theme": "custom:tokyonight",
+  "attribution": {
+    "commit": "",
+    "pr": "",
+    "sessionUrl": false
+  }
 }
