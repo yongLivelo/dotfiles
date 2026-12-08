@@ -209,6 +209,13 @@ ssh-keygen -t ed25519 -C "<email>"  # skip if ~/.ssh/id_ed25519 exists
 gh auth login  # SSH -> uploads ~/.ssh/id_ed25519.pub -> paste token
 ```
 
+### Files in `others/` (import by hand)
+
+`others/` is never stowed, so nothing in it is set up by §3. Go through every file there once after a rebuild (`ls ~/dotfiles/others`), and when you add a new file, add a line here saying where it goes:
+
+- `backgrounds/`: wallpapers. Noctalia uses `~/dotfiles/others/backgrounds/` directly (`.config/noctalia/noctalia-config.toml`), so niri needs nothing; for KDE Plasma pick one by hand (see below).
+- `vimium-settings.json`: Vimium C settings (key mappings, Tokyo Night CSS). Install Vimium C in Firefox, open its options (`about:addons` → Vimium C → Options), click **Import settings** at the bottom, and choose this file. To update the file after changing settings, use **Export settings** on the same page and save over it.
+
 ### KDE Plasma (Fallback Session)
 
 Log into Plasma once to configure:
@@ -261,7 +268,7 @@ source .venv/bin/activate.fish
 3. Stow dotfiles: `cd ~/dotfiles && stow --no-folding .` (§3).
 4. Run standalone installers (oh-my-posh, workmux, ACP adapters) and set `chsh -s /usr/bin/fish` (§2, §4).
 5. Clone TPM and press `C-a I` in tmux (§4).
-6. Log in to Firefox sync.
+6. Log in to Firefox sync, then import every file in `others/` (Vimium C settings, wallpapers, …) (§5 "Files in `others/`").
 7. Set up the AI agents in order: log in, third-party skills + `agent-skills-link`, plugins (+ Codex `/hooks`), `workmux setup` (§5 "AI agents").
 8. Authenticate GitHub CLI (`gh auth login`).
 9. Configure KDE Plasma settings (§5).
