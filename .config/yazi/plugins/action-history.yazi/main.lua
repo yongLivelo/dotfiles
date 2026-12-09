@@ -42,8 +42,6 @@ local function json_encode(v)
 			out[#out + 1] = json_encode(tostring(k)) .. ":" .. json_encode(v[k])
 		end
 		return "{" .. table.concat(out, ",") .. "}"
-	elseif v == nil then
-		return "null"
 	end
 	return "null"
 end

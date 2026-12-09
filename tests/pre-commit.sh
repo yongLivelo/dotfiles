@@ -1,6 +1,6 @@
 #!/bin/bash
 # pre-commit hook should syntax-check staged fish/shell scripts in config dirs and refuse secret
-# files at any depth.
+# files at any depth, and staged lines that look like API keys or private keys.
 set -u
 repo=$(dirname -- "$(readlink -f -- "$0")")/..
 work=$(mktemp -d "${TMPDIR:-/tmp}/precommit-test.XXXXXX") || exit 1
@@ -80,6 +80,17 @@ echo 'Host *' >.ssh/config
 git add .ssh/config
 git commit -m ok >/dev/null 2>&1
 check 0 "$?" 'a normal file in .ssh is committed'
+
+# a key inside a harmless-looking config (an agent wrote it through the symlink) is refused
+mkdir -p .codex
+printf '[mcp_servers.x.env]\nAPI_KEY = "sk-%s"\n' abcdefghijklmnopqrstuvwxyz0123 >.codex/config.toml
+git add .codex/config.toml
+git commit -m bad >/dev/null 2>&1
+check 1 "$?" 'a key inside a tracked config is rejected'
+printf '[mcp_servers.x]\nurl = "https://example.com/mcp"\n' >.codex/config.toml
+git add .codex/config.toml
+git commit -m ok >/dev/null 2>&1
+check 0 "$?" 'a config without a key is committed'
 
 [ "$fails" = 0 ] && echo "ok: pre-commit hook"
 exit "$fails"

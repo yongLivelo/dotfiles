@@ -6,7 +6,9 @@
 # DST change in the right hour, and tells a limit without a time (agy's) from other errors;
 # lua/ai_questions.lua answers a form with scripted popups: fields in natural order (question_2
 # before question_10), a non-number asked again, multi-select, "Type my own answer" landing in the
-# <key>_custom field, cancel, and every field skipped sending an empty object (not []).
+# <key>_custom field, cancel, and every field skipped sending an empty object (not []);
+# lua/ai_saved_chats.lua keeps the saved chats this Neovim never reopened, writes open ones fresh,
+# drops a restored chat that was closed, and keeps a still-loading chat's entry and draft.
 # usage: tests/ai-modules.sh
 
 set -u
@@ -85,6 +87,28 @@ sent = run({})
 put(sent.action)
 sent = run({ "" }, { type = "object", properties = { note = { type = "string", description = "Anything else?" } } })
 put(sent.action .. " " .. vim.json.encode(sent.content))
+
+-- saved chats: which entries are written on quit
+local saved_chats = require("ai_saved_chats")
+local function ids(list)
+  return table.concat(vim.tbl_map(function(e) return e.sessionId or ("draft=" .. tostring(e.draft)) end, list), ",")
+end
+local file = {
+  { agent = "claude_code", sessionId = "mine" }, -- restored here, then closed: dropped
+  { agent = "codex", sessionId = "codex-out" }, -- never reopened (Codex logged out): kept
+  { agent = "opencode", sessionId = "other-nvim" }, -- added by another Neovim: kept
+  { agent = "opencode", sessionId = "open-here" }, -- open here: written fresh, not twice
+  { agent = "agy", sessionId = "slow", draft = "saved draft" }, -- still loading here
+}
+local kept, pending = saved_chats.merge(file, {
+  { agent = "opencode", session = "open-here", used = true, title = "T", visible = true, draft = "" },
+  { agent = "opencode", session = "empty", used = false, draft = "" }, -- unused: not saved
+  { agent = "claude_code", session = "fresh", used = false, draft = "typed" }, -- draft only
+  { agent = "agy", session = "slow-new", used = false, draft = "", restoring = true, entry = file[5] },
+}, { mine = true, ["open-here"] = true, slow = true })
+put(ids(kept) .. " " .. tostring(pending))
+put(kept[#kept].draft) -- the loading chat keeps its saved draft while nothing is typed
+put(ids((saved_chats.merge(file, {}, {})))) -- restored nothing: the whole record stays
 vim.fn.writefile(out, vim.env.OUT)
 LUA
 
@@ -106,6 +130,9 @@ check '{"action":"accept","content":{"question_0":"Green","question_10":["A","C"
 check '{"question_0_custom":"Purple","question_10":[],"question_2":3}' "$(sorted "${got[11]:-}")" 'own answer goes to the _custom field'
 check cancel "${got[12]:-}" 'closing a popup cancels'
 check "accept {}" "${got[13]:-}" 'every field skipped: content is an empty object'
+check "codex-out,other-nvim,open-here,draft=typed,slow true" "${got[14]:-}" 'saved chats: kept, written fresh and dropped entries'
+check "saved draft" "${got[15]:-}" 'a chat still loading keeps its saved draft'
+check "mine,codex-out,other-nvim,open-here,slow" "${got[16]:-}" 'a Neovim that restored nothing keeps the whole record'
 
 [ "$fails" = 0 ] && echo "ok: ai modules"
 exit "$fails"

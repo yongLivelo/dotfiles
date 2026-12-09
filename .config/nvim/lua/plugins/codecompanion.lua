@@ -1339,9 +1339,7 @@ end
 
 -- the saved entries this Neovim reopened (or is reopening), by restore_key
 local restoring = {}
-local function restore_key(entry)
-  return entry.sessionId or ("draft:%s:%s"):format(entry.agent, entry.draft)
-end
+local restore_key = require("ai_saved_chats").key
 -- the record this Neovim reopened: only that one may be emptied on quit (after a :cd, the new
 -- folder's record holds chats this Neovim never saw)
 local restored_file
@@ -1364,47 +1362,30 @@ local function save_chats()
     vim.uv.fs_rmdir(lock)
     locked = vim.uv.fs_mkdir(lock, 448) == true
   end
-  -- the sessions of the chats open here: their entries are written fresh below
-  local here = {}
-  for _, chat in ipairs(open_chats()) do
-    local conn = chat.acp_connection
-    local session = conn and (conn.session_id or conn._session)
-    if session then
-      here[session] = true
-    end
-  end
-  -- keep the saved chats this Neovim never reopened: those of an agent that can't start now (Codex
-  -- logged out), all of them when it restored nothing (a side chat opened before <leader>ac), and
-  -- those another Neovim that restored the same folder added meanwhile
-  local saved = vim.tbl_filter(function(entry)
-    return not restoring[restore_key(entry)] and not here[entry.sessionId or ""]
-  end, read_chats())
-  local pending = false
+  -- each open chat as plain data; lua/ai_saved_chats.lua decides what is written
+  local chats = {}
   for _, chat in ipairs(open_chats()) do
     local conn = chat.acp_connection
     -- a killed terminal ends the agents (session_id gone) and unloads the prompt buffers first
     local session = conn and (conn.session_id or conn._session)
-    local used = session and is_used(chat)
     local input = chat.ui.input.bufnr
     local draft = vim.api.nvim_buf_is_loaded(input) and chat.ui.input:get_prompt() or chat._draft or ""
     local pending_draw = chat._loaded or chat._drawing
     if draft == "" and pending_draw then -- loaded but not drawn yet: its draft goes in when it is
       draft = pending_draw.draft or ""
     end
-    pending = pending or (chat._restoring and not used)
-    if chat._restoring and not used and chat._restore_entry then
-      -- still loading, or its agent never started: keep the saved entry as it was
-      table.insert(saved, vim.tbl_extend("force", chat._restore_entry, { draft = draft ~= "" and draft or nil }))
-    elseif used or draft ~= "" then
-      table.insert(saved, {
-        agent = chat.adapter.name,
-        sessionId = used and session or nil, -- an unused chat's empty session is deleted on quit
-        title = used and chat.title or nil,
-        visible = chat.ui:is_visible(),
-        draft = draft ~= "" and draft or nil,
-      })
-    end
+    table.insert(chats, {
+      agent = chat.adapter.name,
+      session = session,
+      used = session and is_used(chat) and true or false,
+      title = chat.title,
+      visible = chat.ui:is_visible(),
+      draft = draft,
+      restoring = chat._restoring,
+      entry = chat._restore_entry,
+    })
   end
+  local saved, pending = require("ai_saved_chats").merge(read_chats(), chats, restoring)
   -- nothing to save: forget the record only if this Neovim reopened it (and the restore finished);
   -- a throwaway chat in a Neovim that never restored leaves the previous record alone
   if #saved > 0 or (restored and not pending) then
