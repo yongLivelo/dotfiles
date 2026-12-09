@@ -149,9 +149,16 @@ agy plugin install https://github.com/DietrichGebert/ponytail
 
 # 4. workmux hooks (it rewrites .claude/settings.json and .gemini/config/hooks.json through the
 #    stow links): check the diff and keep the agent-notify entries (agents inside Neovim are muted by
-#    ~/.config/nvim/agent-bin/workmux, so workmux's own hooks can stay as written)
+#    ~/.config/nvim/agent-bin/workmux, so workmux's own hooks can stay as written); Codex's go to
+#    ~/.codex/hooks.json (untracked): open Codex, type /hooks and trust them too
 workmux setup
 git -C ~/dotfiles diff
+#    it installs its skills only for Claude and OpenCode: move them to ~/.agents/skills so all four
+#    get them (use the skill names its setup printed)
+for s in coordinator merge open-pr rebase workmux worktree; do
+  mv ~/.claude/skills/$s ~/.agents/skills/ && rm -rf ~/.config/opencode/skills/$s
+done
+agent-skills-link
 
 # 5. MCP: Resolve's Python env in ~/.local/share/davinci-resolve-mcp (writes no agent configs),
 #    then the servers for Claude, which keeps them in ~/.claude.json (not in the repo)
