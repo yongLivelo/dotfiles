@@ -176,6 +176,17 @@ for f in *.mp4 *.mov *.qt *.mkv *.webm *.avi *.m4v *.ts *.flv *.mpg *.mpeg *.wmv
     fi
     echo "note: dropping undecodable audio track$dropped: $f" >&2
   fi
+  # data tracks (GoPro telemetry, Apple metadata) aren't copied; the timecode track (tmcd) is
+  # rebuilt by the mov muxer, so it doesn't count
+  if ffprobe -v error -select_streams d -show_entries stream=codec_tag_string -of default=nw=1:nk=1 -- "$f" 2>/dev/null |
+    grep -qv '^tmcd$'; then
+    if [ "$out" = "$f" ] || [ "$delete" = 1 ]; then
+      echo "skip: $f (has data tracks; converting would lose them from the original)" >&2
+      failed=1
+      continue
+    fi
+    echo "note: dropping data tracks: $f" >&2
+  fi
 
   if [ "$fmt" = matroska ]; then
     maps+=(-map '0:t?' -c:s copy -c:t copy)

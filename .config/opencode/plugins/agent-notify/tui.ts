@@ -27,7 +27,11 @@ export default Plugin.define({
       switch (event.type) {
         case 'session.execution.started': {
           const root = ctx.data.session.root(event.data.sessionID);
-          if (root === event.data.sessionID && root === shownRoot()) mine.add(root);
+          // a turn started in another TUI makes that one the owner, so only one TUI alerts
+          if (root === event.data.sessionID) {
+            if (root === shownRoot()) mine.add(root);
+            else mine.delete(root);
+          }
           return;
         }
         case 'session.execution.succeeded':

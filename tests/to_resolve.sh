@@ -3,7 +3,8 @@
 # to_resolve round trip: mp4 (h264+aac) -> mov (h264 copy + pcm_s16le), any non-PCM audio
 # (AAC, Opus, MP3) converted, PCM-only files skipped, AV1/VP9 video -> mkv,
 # idempotent skip, -d delete, TypeScript .ts skipped, a failed conversion exits non-zero, an
-# existing file never replaced by an output, and only real leftover .part files cleaned up.
+# existing file never replaced by an output, data tracks never lost from an original (timecode
+# rebuilt), and only real leftover .part files cleaned up.
 # usage: tests/to_resolve.sh
 
 set -u
@@ -174,6 +175,30 @@ status=$?
 check 1 "$status" 'undecodable track with -d: exits 1'
 check yes "$(present "$work/bad-delete/tracks.mp4")" 'undecodable track with -d: original kept'
 check no "$(present "$work/bad-delete/tracks.mov")" 'undecodable track with -d: no output written'
+
+# a data track (telemetry) isn't copied: with -d the original must stay, without -d it is noted;
+# a timecode track (tmcd) is rebuilt by the mov muxer, so a camera .mov still converts in place
+mkdir -p "$work/data-delete" "$work/data-keep" "$work/timecode"
+printf KLV >"$work/raw.bin"
+clip "$work/base.ts"
+ffmpeg -v error -i "$work/base.ts" -f data -i "$work/raw.bin" -map 0 -map 1 -c copy -y "$work/data-delete/cam.ts"
+cp "$work/data-delete/cam.ts" "$work/data-keep/cam.ts"
+( cd "$work/data-delete" && "$repo/.local/bin/to_resolve" -d >/dev/null 2>&1 )
+check 1 "$?" 'data track with -d: exits 1'
+check yes "$(present "$work/data-delete/cam.ts")" 'data track with -d: original kept'
+check no "$(present "$work/data-delete/cam.mov")" 'data track with -d: no output written'
+out=$(cd "$work/data-keep" && "$repo/.local/bin/to_resolve" 2>&1)
+check 0 "$?" 'data track without -d: exits 0'
+check pcm_s16le "$(codec a:0 "$work/data-keep/cam.mov")" 'data track without -d: converted'
+case $out in *"dropping data tracks"*) ;; *) echo "FAIL: data track note missing: $out"; fails=$((fails + 1)) ;; esac
+ffmpeg -v error -f lavfi -i testsrc=size=64x64:rate=10:duration=1 -f lavfi -i sine=duration=1 -shortest \
+  -c:v libx264 -c:a aac -timecode 01:00:00:00 -y "$work/timecode/tc.mov"
+timecode() { ffprobe -v error -select_streams d -show_entries stream_tags=timecode -of default=nw=1:nk=1 "$1"; }
+tc=$(timecode "$work/timecode/tc.mov")
+( cd "$work/timecode" && "$repo/.local/bin/to_resolve" >/dev/null 2>&1 )
+check 0 "$?" 'timecode mov: exits 0'
+check pcm_s16le "$(codec a:0 "$work/timecode/tc.mov")" 'timecode mov: converted in place'
+check "$tc" "$(timecode "$work/timecode/tc.mov")" 'timecode mov: timecode kept'
 
 # an in-place rewrite must keep subtitles, not silently drop them
 mkdir -p "$work/subs"
