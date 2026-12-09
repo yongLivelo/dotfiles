@@ -1,0 +1,12 @@
+[[plugin.deps]]
+use = "yongLivelo/action-history"
+rev = "b906f38"
+hash = "120eae6f475589ae5fff56626cfba539"
+
+[[plugin.deps]]
+use = "yongLivelo/sys-clipboard"
+rev = "4b98739"
+hash = "ce1d39c9d4d8953099ad585e2ee34097"
+
+[flavor]
+deps = []
