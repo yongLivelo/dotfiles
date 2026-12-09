@@ -4,7 +4,7 @@
 # (AAC, Opus, MP3) converted, PCM-only files skipped, AV1/VP9 video -> mkv,
 # idempotent skip, -d delete, TypeScript .ts skipped, a failed conversion exits non-zero, an
 # existing file never replaced by an output, data tracks never lost from an original (timecode
-# rebuilt), and only real leftover .part files cleaned up.
+# rebuilt) or cover art, and only real leftover .part files cleaned up.
 # usage: tests/to_resolve.sh
 
 set -u
@@ -199,6 +199,27 @@ tc=$(timecode "$work/timecode/tc.mov")
 check 0 "$?" 'timecode mov: exits 0'
 check pcm_s16le "$(codec a:0 "$work/timecode/tc.mov")" 'timecode mov: converted in place'
 check "$tc" "$(timecode "$work/timecode/tc.mov")" 'timecode mov: timecode kept'
+
+# cover art (a picture stream) isn't kept by any output: same rule as a data track
+mkdir -p "$work/cover-song" "$work/cover-mkv" "$work/cover-keep"
+ffmpeg -v error -f lavfi -i color=red:s=64x64:d=1 -frames:v 1 -y "$work/cover.png"
+ffmpeg -v error -f lavfi -i sine=duration=1 -i "$work/cover.png" -map 0 -map 1 -c:a aac -c:v png \
+  -disposition:v attached_pic -y "$work/cover-song/song.m4a"
+cp "$work/cover-song/song.m4a" "$work/cover-keep/song.m4a"
+ffmpeg -v error -f lavfi -i testsrc=size=64x64:rate=10:duration=1 -f lavfi -i sine=duration=1 -shortest \
+  -c:v libx264 -c:a aac -attach "$work/cover.png" -metadata:s:t mimetype=image/png \
+  -metadata:s:t filename=cover.png -y "$work/cover-mkv/clip.mkv"
+( cd "$work/cover-song" && "$repo/.local/bin/to_resolve" -d >/dev/null 2>&1 )
+check 1 "$?" 'cover art with -d: exits 1'
+check yes "$(present "$work/cover-song/song.m4a")" 'cover art with -d: original kept'
+check no "$(present "$work/cover-song/song.wav")" 'cover art with -d: no output written'
+( cd "$work/cover-mkv" && "$repo/.local/bin/to_resolve" >/dev/null 2>&1 )
+check 1 "$?" 'cover art in place: exits 1'
+check aac "$(codec a:0 "$work/cover-mkv/clip.mkv")" 'cover art in place: original left as it was'
+out=$(cd "$work/cover-keep" && "$repo/.local/bin/to_resolve" 2>&1)
+check 0 "$?" 'cover art without -d: exits 0'
+check pcm_s24le "$(codec a:0 "$work/cover-keep/song.wav")" 'cover art without -d: converted'
+case $out in *"dropping cover art"*) ;; *) echo "FAIL: cover art note missing: $out"; fails=$((fails + 1)) ;; esac
 
 # an in-place rewrite must keep subtitles, not silently drop them
 mkdir -p "$work/subs"

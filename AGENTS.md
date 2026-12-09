@@ -11,7 +11,7 @@ stow --no-folding --delete .  # remove symlinks
 
 `--no-folding` matters: without it, a fresh home with no `~/.local` gets that whole directory as one symlink into the repo, and program state (Neovim plugins, installers) then lands in git.
 
-`.stow-local-ignore` excludes `.git`, `.gitignore`, `.githooks`, the root `AGENTS.md` (`^/AGENTS\.md$`, so the agents' own `AGENTS.md` files in subfolders are still stowed), `README.md`, `others/`, `tests/`, and `dotfiles_development_todo_list.md` — anything there is **not** symlinked into `$HOME` (e.g. `others/` holds backgrounds and misc files, never stowed; README §5 "Files in `others/`" says how to import each one, so a new file there gets a line in it).
+`.stow-local-ignore` excludes `.git`, `.gitignore`, `.githooks`, the root `AGENTS.md` (`^/AGENTS\.md$`, so the agents' own `AGENTS.md` files in subfolders are still stowed), `README.md`, `others/`, and `tests/` — anything there is **not** symlinked into `$HOME` (e.g. `others/` holds backgrounds and misc files, never stowed; README §5 "Files in `others/`" says how to import each one, so a new file there gets a line in it).
 
 ## Config layout
 
@@ -78,7 +78,7 @@ stow --no-folding --delete .  # remove symlinks
 - Noctalia applies Tokyo-Night themes to btop, kitty, niri, yazi, GTK, Qt, and more (wallpaper path in `.config/noctalia/noctalia-config.toml` points to `others/backgrounds/`)
 - In yazi, `d` trashes (recoverable) and `D` deletes permanently; `u`/`U` run unified undo/redo (`action-history.yazi`) across create (`a`), rename, move, paste and trash, shared by every yazi window (with no history left, `u` falls back to `trash-undo`, which `U` can redo; a permanent delete is reported and skipped); `y`/`x` copy yanked files to the system clipboard and `<C-p>` pastes files or clipboard images (`sys-clipboard.yazi`, Linux only: `wl-copy`/`wl-paste` or `xclip`; an overwritten file goes to the trash, and `u` on that paste puts it back); `c` `a` `a` archives the selection (`compress.yazi`). Each plugin's comments explain its edge cases.
 - `fisher` and `nvm.fish` are vendored in `.config/fish/` (`fish_plugins` lists them) so a fresh stow gives a working shell offline; `fisher update` rewrites those tracked files — shortcut: the vendored copies go stale, delete them and let `fisher update` install on rebuild if that becomes a problem
-- Resolve Studio on Linux doesn't decode AAC, Opus or Vorbis audio, so `to_resolve` stream-copies video and converts non-PCM audio to PCM (in place for `.mov/.qt/.mkv`, otherwise to a same-name `.mov`, `.mkv` for AV1/VP8/VP9, `.wav` for audio-only); it never replaces an existing file (it may be your master), and `-d` deletes originals (never when that would lose an undecodable audio track or a data track, such as telemetry). Its header and comments cover the rest; keep backups
+- Resolve Studio on Linux doesn't decode AAC, Opus or Vorbis audio, so `to_resolve` stream-copies video and converts non-PCM audio to PCM (in place for `.mov/.qt/.mkv`, otherwise to a same-name `.mov`, `.mkv` for AV1/VP8/VP9, `.wav` for audio-only); it never replaces an existing file (it may be your master), and `-d` deletes originals (never when that would lose an undecodable audio track, a data track such as telemetry, or cover art; those also block an in-place rewrite). Its header and comments cover the rest; keep backups
 
 ## AI agents
 

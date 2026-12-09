@@ -63,6 +63,19 @@ needs_pcm() {
   audio_codecs "$1" | grep -qv '^pcm_'
 }
 
+# Cover art is a picture "video" stream that no output here keeps (mov and wav drop it; mkv would
+# make it a second video track), so it decides like a lost track: skip when the original would go
+keeps_cover() { # <source>; returns 1 (after saying why) when the file must be skipped
+  ffprobe -v error -select_streams v -show_entries stream_disposition=attached_pic -of default=nw=1:nk=1 -- "$1" 2>/dev/null |
+    grep -qx 1 || return 0
+  if [ "$out" = "$1" ] || [ "$delete" = 1 ]; then
+    echo "skip: $1 (has cover art; converting would lose it from the original)" >&2
+    failed=1
+    return 1
+  fi
+  echo "note: dropping cover art: $1" >&2
+}
+
 # Pick the derived output. An existing file is never replaced: it may be your own master (a ProRes
 # .mov next to its .mp4 copy) rather than an earlier output, and the two can't be told apart.
 choose_output() { # <source> <extension>; leaves the path in out, returns 1 when skipped
@@ -187,6 +200,7 @@ for f in *.mp4 *.mov *.qt *.mkv *.webm *.avi *.m4v *.ts *.flv *.mpg *.mpeg *.wmv
     fi
     echo "note: dropping data tracks: $f" >&2
   fi
+  keeps_cover "$f" || continue
 
   if [ "$fmt" = matroska ]; then
     maps+=(-map '0:t?' -c:s copy -c:t copy)
@@ -214,6 +228,7 @@ for f in *.mp3 *.aac *.m4a *.ogg *.opus *.flac *.wma *.wav *.aiff *.aif; do
   else
     choose_output "$f" wav || continue
   fi
+  keeps_cover "$f" || continue
   # AIFF is big-endian, so the muxer rejects little-endian PCM
   [ "$fmt" = aiff ] && acodec=pcm_s24be || acodec=pcm_s24le
   encode "$f" "$out" "$fmt" -map 0:a -c:a "$acodec"
