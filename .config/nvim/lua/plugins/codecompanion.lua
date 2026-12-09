@@ -88,11 +88,6 @@ local function can_delete(conn)
   return type(session_caps) == "table" and type(session_caps.delete) == "table"
 end
 
-local function format_session(s)
-  local when = s.updatedAt and s.updatedAt:gsub("T", " "):sub(1, 16) or "?"
-  return when .. "  " .. (s.title or s.sessionId)
-end
-
 -- A chat counts as used once it has sent a prompt or loaded a session (loaded history is
 -- rendered, not stored as messages); an unused chat only holds the empty session it connected with.
 local function is_used(chat)
@@ -698,9 +693,19 @@ local function load_into(chat, session, opts, on_done)
     local conn = chat.acp_connection
     local ok = conn and conn:is_ready() and true or false
     if ok and opts.verify then
-      ok = vim.iter(raw_session_list(conn)):any(function(s)
-        return s.sessionId == session.sessionId
-      end)
+      -- session_list returns {} both for "none" and for a failed or timed-out request; only a
+      -- listing that worked proves the session is gone (a failed load would pop an agent error).
+      -- When the listing fails, try the load: the patched load_session fails safely.
+      local works = conn:send_rpc_request({
+        method = "session/list",
+        params = { cwd = vim.fn.getcwd() },
+        timeout = conn.adapter_modified.defaults.timeout or 20000, -- as session_list itself
+      })
+      if works then
+        ok = vim.iter(raw_session_list(conn)):any(function(s)
+          return s.sessionId == session.sessionId
+        end)
+      end
     end
     local updates = {}
     if ok then
@@ -756,15 +761,29 @@ local function open_session(item, opts, on_done)
     return chat
   end
   -- a new chat gets its (empty) session right after it is created; load once it exists
+  local waiting = true
   vim.api.nvim_create_autocmd("User", {
     pattern = "CodeCompanionACPSessionPost",
     callback = function()
+      if not waiting then
+        return true
+      end
       if chat.acp_connection and chat.acp_connection.session_id then
+        waiting = false
         vim.schedule(load)
         return true
       end
     end,
   })
+  -- an agent that fails to start never sends that event: give up instead of waiting forever
+  vim.defer_fn(function()
+    if waiting then
+      waiting = false
+      if on_done then
+        on_done(false, "no_start")
+      end
+    end
+  end, 60000)
   return chat
 end
 
@@ -1337,7 +1356,10 @@ local function save_chats()
       draft = pending_draw.draft or ""
     end
     pending = pending or (chat._restoring and not used)
-    if used or draft ~= "" then
+    if chat._restoring and not used and chat._restore_entry then
+      -- still loading, or its agent never started: keep the saved entry as it was
+      table.insert(saved, vim.tbl_extend("force", chat._restore_entry, { draft = draft ~= "" and draft or nil }))
+    elseif used or draft ~= "" then
       table.insert(saved, {
         agent = chat.adapter.name,
         sessionId = used and session or nil, -- an unused chat's empty session is deleted on quit
@@ -1370,12 +1392,15 @@ local function restore_chats(open_default)
     return a.sessionId ~= nil and b.sessionId == nil
   end)
   -- a toast while the sessions load (in the background: Neovim stays usable)
-  local loading, restored, gone = 0, 0, 0
+  local loading, restored, gone, failed = 0, 0, 0, 0
   local function progress()
     local done = loading == 0
     local msg = done and ("Restored %d AI chat(s)"):format(restored) or ("Restoring %d AI chat(s)…"):format(loading)
     if gone > 0 then
       msg = msg .. ("\n%d saved session(s) no longer exist, skipped"):format(gone)
+    end
+    if failed > 0 then
+      msg = msg .. ("\n%d chat(s) not restored: the agent didn't start (kept for next time)"):format(failed)
     end
     vim.notify(msg, vim.log.levels.INFO, {
       id = "codecompanion_restore",
@@ -1397,11 +1422,15 @@ local function restore_chats(open_default)
         chat = open_session(
           { agent = agent, session = { sessionId = entry.sessionId, title = entry.title } },
           { show = entry.visible, draft = entry.draft, verify = true },
-          function(ok)
-            chat._restoring = nil
+          function(ok, why)
             loading = loading - 1
             restored = restored + (ok and 1 or 0)
-            gone = gone + (ok and 0 or 1)
+            if why == "no_start" then
+              failed = failed + 1 -- keep _restoring: the record must survive an agent that didn't start
+            else
+              chat._restoring = nil
+              gone = gone + (ok and 0 or 1)
+            end
             if not ok then
               set_draft(chat, entry.draft) -- the unsent prompt survives even if its session is gone
             end
@@ -1409,6 +1438,7 @@ local function restore_chats(open_default)
           end
         )
         chat._restoring = true -- save_chats keeps the old record while this still loads
+        chat._restore_entry = entry
       else
         local chat = chat_for(agent.name, listers[agent.name])
         set_draft(chat, entry.draft)

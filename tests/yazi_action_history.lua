@@ -99,7 +99,9 @@ _G.Command = function(prog)
     end
     if fake[self._prog] then
       table.insert(calls, self._prog)
-      return { status = { success = true, code = 0 }, stdout = fake[self._prog], stderr = '' }
+      -- a string is a successful run's stdout; a table gives { stdout, stderr, code }
+      local r = type(fake[self._prog]) == "table" and fake[self._prog] or { stdout = fake[self._prog], code = 0 }
+      return { status = { success = r.code == 0, code = r.code }, stdout = r.stdout or "", stderr = r.stderr or "" }
     end
     -- real shell quoting: %q would let the shell expand $ and ` in arguments (like a script for sh -c)
     local function sq(v) return "'" .. tostring(v):gsub("'", "'\\''") .. "'" end
@@ -226,6 +228,20 @@ fresh_state({}, {})
 M:undo()
 M:redo()
 check("trash-undo trash-redo", table.concat(calls, " "), "fallback undo is redone with trash-redo")
+-- a partial trash-undo (some restored, one failed) exits 1, but what came back can still be redone
+fake["trash-undo"] = { stdout = "restored: a\n", stderr = "failed: b", code = 1 }
+fresh_state({}, {})
+M:undo()
+check("restored: a\nfailed: b", notes[1], "partial fallback undo: shows both outputs")
+M:redo()
+check("trash-undo trash-redo", table.concat(calls, " "), "partial fallback undo is redone with trash-redo")
+-- nothing restored (all in the way): no redo, so U never re-trashes an older batch
+fake["trash-undo"] = { stdout = "exists, skipped: a", code = 1 }
+fresh_state({}, {})
+M:undo()
+M:redo()
+check("trash-undo", table.concat(calls, " "), "blocked fallback undo: nothing to redo")
+fake["trash-undo"] = "restored: some other file"
 
 -- 10) two yazi windows share one history: a change in one never drops the other's entries
 fresh_state({}, {})
@@ -285,6 +301,24 @@ writef(drive .. "/.Trash-" .. uidv .. "/info/del.txt.trashinfo", "[Trash Info]\n
 ok = H.undo_entry({ kind = "trash", paths = { drive .. "/del.txt" } })
 check("D", readf(drive .. "/del.txt"), "drive trash: undo of yazi's trash restores from the drive's trash")
 fake.stat, gio_refuses = nil, false
+
+-- a short write (full disk) keeps the history file as it was
+local hist = work .. "/xdg-state/yazi-action-history/history.json"
+H.save_state({ { kind = "create", paths = { "/tmp/keep" } } }, {})
+local before = readf(hist)
+local real_open = io.open
+io.open = function(p, m)
+  if m == "w" then
+    local fh = real_open(p, m)
+    return setmetatable({ write = function() return nil, "No space left on device" end }, {
+      __index = function(_, k) return function(_, ...) return fh[k](fh, ...) end end,
+    })
+  end
+  return real_open(p, m)
+end
+check(nil, H.save_state({}, {}), "short write: save reports failure")
+io.open = real_open
+check(before, readf(hist), "short write: history file untouched")
 
 os.execute("rm -rf " .. work)
 if fails == 0 then print("ok: yazi action-history") else os.exit(1) end

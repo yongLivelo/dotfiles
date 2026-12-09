@@ -187,19 +187,22 @@ local function load_state(raw)
 end
 
 local function save_state(undo_stack, redo_stack)
-	local dir = state_dir()
-	os.execute("mkdir -p " .. string.format("%q", dir))
 	local path = state_file()
 	-- a temp file per save: two windows saving at once must not write into the same one
 	local tmp = ("%s.tmp.%d.%d"):format(path, os.time(), math.random(1, 2 ^ 30))
 	local f = io.open(tmp, "w")
 	if not f then
-		return
+		-- only then make the folder (a shell per save is slow; fs.create is async-only, this runs sync)
+		os.execute("mkdir -p -- '" .. state_dir():gsub("'", "'\\''") .. "'")
+		f = io.open(tmp, "w")
+		if not f then
+			return
+		end
 	end
 	local text = json_encode({ undo = undo_stack or {}, redo = redo_stack or {} })
-	f:write(text)
-	f:close()
-	if os.rename(tmp, path) then
+	-- a short write (full disk) must not replace the history with a cut-off file
+	local written = f:write(text)
+	if f:close() and written and os.rename(tmp, path) then
 		return text
 	end
 	os.remove(tmp)
@@ -222,60 +225,51 @@ local function commit(state)
 	state._raw = save_state(state._undo_stack, state._redo_stack)
 end
 
-local function push_undo(state, entry)
+-- push onto state._undo_stack or state._redo_stack (name), keeping MAX_HISTORY; clear_redo for a new action
+local function push(state, name, entry, clear_redo)
 	ensure_state(state)
-	state._undo_stack = state._undo_stack or {}
-	state._redo_stack = {}
-	table.insert(state._undo_stack, entry)
-	if #state._undo_stack > MAX_HISTORY then
-		table.remove(state._undo_stack, 1)
+	if clear_redo then
+		state._redo_stack = {}
+	end
+	local stack = state[name] or {}
+	state[name] = stack
+	table.insert(stack, entry)
+	if #stack > MAX_HISTORY then
+		table.remove(stack, 1)
 	end
 	commit(state)
 end
 
-local pop_undo = ya.sync(function(state)
+local function pop(state, name)
 	ensure_state(state)
-	state._undo_stack = state._undo_stack or {}
-	if #state._undo_stack == 0 then
+	local stack = state[name] or {}
+	state[name] = stack
+	if #stack == 0 then
 		return nil
 	end
-	local v = table.remove(state._undo_stack)
+	local v = table.remove(stack)
 	commit(state)
 	return v
+end
+
+local function push_undo(state, entry)
+	push(state, "_undo_stack", entry, true)
+end
+
+local pop_undo = ya.sync(function(state)
+	return pop(state, "_undo_stack")
 end)
 
 local push_undo_sync = ya.sync(function(state, entry, clear_redo)
-	ensure_state(state)
-	state._undo_stack = state._undo_stack or {}
-	if clear_redo then
-		state._redo_stack = {}
-	end
-	table.insert(state._undo_stack, entry)
-	if #state._undo_stack > MAX_HISTORY then
-		table.remove(state._undo_stack, 1)
-	end
-	commit(state)
+	push(state, "_undo_stack", entry, clear_redo)
 end)
 
 local pop_redo = ya.sync(function(state)
-	ensure_state(state)
-	state._redo_stack = state._redo_stack or {}
-	if #state._redo_stack == 0 then
-		return nil
-	end
-	local v = table.remove(state._redo_stack)
-	commit(state)
-	return v
+	return pop(state, "_redo_stack")
 end)
 
 local push_redo_sync = ya.sync(function(state, entry)
-	ensure_state(state)
-	state._redo_stack = state._redo_stack or {}
-	table.insert(state._redo_stack, entry)
-	if #state._redo_stack > MAX_HISTORY then
-		table.remove(state._redo_stack, 1)
-	end
-	commit(state)
+	push(state, "_redo_stack", entry)
 end)
 
 local get_cwd = ya.sync(function()
@@ -910,12 +904,18 @@ function M:undo()
 	local entry = pop_undo()
 	if not entry then
 		-- Fallback to trash-undo for batches trashed outside or before this session
-		local ok, out = run_cmd("trash-undo", {})
-		if ok then
+		local out = Command("trash-undo"):output() or {}
+		local stdout = (out.stdout or ""):gsub("%s+$", "")
+		local stderr = (out.stderr or ""):gsub("%s+$", "")
+		-- a partial restore exits 1 but still recorded what came back: U can re-trash that
+		if stdout:find("restored: ", 1, true) then
 			push_redo_sync({ kind = "trash", paths = {} })
-			return notify("info", out ~= "" and out or "Restored last trashed batch")
 		end
-		return notify("warn", out ~= "" and out or "Nothing to undo")
+		if out.status and out.status.success then
+			return notify("info", stdout ~= "" and stdout or "Restored last trashed batch")
+		end
+		local detail = (stdout ~= "" and stderr ~= "") and (stdout .. "\n" .. stderr) or (stdout .. stderr)
+		return notify("warn", detail ~= "" and detail or "Nothing to undo")
 	end
 
 	if entry.kind == "delete" then

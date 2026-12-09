@@ -3,7 +3,7 @@
 # CodeCompanion chat switching (.config/nvim/lua/plugins/codecompanion.lua) in headless Neovim:
 # the agent bar (only while two chats are open), <C-^>, <leader>a1 and ]a between chats, the zoom
 # tab (:CodeCompanionZoom in and out), a saved session the agent no longer has (skipped without an
-# error, its draft kept), and an unsent prompt saved on quit and put back by <leader>ac in a fresh
+# error, its draft kept; still loaded when the session listing fails), and an unsent prompt saved on quit and put back by <leader>ac in a fresh
 # Neovim, even after a throwaway chat in a Neovim that never restored.
 # Needs the Neovim config with CodeCompanion and `opencode` installed.
 # usage: tests/codecompanion-chats.sh
@@ -100,6 +100,26 @@ local chat = require("codecompanion").last_chat()
 vim.fn.writefile({ tostring(#errors), chat and chat.ui.input:get_prompt() or "" }, vim.env.OUT)
 vim.cmd("qa!")
 LUA
+# a session listing that fails (timeout) proves nothing: the saved session is still loaded, not
+# skipped as gone
+cat >"$work/listfail.lua" <<'LUA'
+local loads = 0
+require("codecompanion")
+local C = require("codecompanion.acp")
+local rpc, load = C.send_rpc_request, C.load_session
+C.send_rpc_request = function(self, o)
+  if o.method == "session/list" then return nil end
+  return rpc(self, o)
+end
+C.load_session = function(...) loads = loads + 1; return load(...) end
+vim.cmd("CodeCompanionRestore")
+vim.wait(20000, function()
+  local chat = require("codecompanion").last_chat()
+  return chat and chat.ui.input:get_prompt() ~= "" and not chat._restoring
+end)
+vim.fn.writefile({ tostring(loads) }, vim.env.OUT)
+vim.cmd("qa!")
+LUA
 mkdir -p "$work/gone" "$work/state/nvim/codecompanion-chats"
 gone_record="$work/state/nvim/codecompanion-chats/$(printf %s "$work/gone" | tr '/' '%').json"
 echo '[{"agent":"opencode","sessionId":"ses_doesnotexist","title":"Gone","visible":true,"draft":"keep me"}]' >"$gone_record"
@@ -111,7 +131,10 @@ OUT="$work/out" timeout 60 env -u TMUX nvim --headless -c "luafile $work/switch.
 timeout 60 env -u TMUX nvim --headless -c "luafile $work/throwaway.lua" >/dev/null 2>&1
 OUT="$work/out2" timeout 60 env -u TMUX nvim --headless -c "luafile $work/restore.lua" >/dev/null 2>&1
 (cd "$work/gone" && OUT="$work/out3" timeout 60 env -u TMUX nvim --headless -c "luafile $work/vanished.lua" >/dev/null 2>&1)
+echo '[{"agent":"opencode","sessionId":"ses_doesnotexist","title":"Gone","visible":true,"draft":"keep me"}]' >"$gone_record"
+(cd "$work/gone" && OUT="$work/out4" timeout 60 env -u TMUX nvim --headless -c "luafile $work/listfail.lua" >/dev/null 2>&1)
 mapfile -t gone <"$work/out3" 2>/dev/null
+mapfile -t listfail <"$work/out4" 2>/dev/null
 mapfile -t got <"$work/out" 2>/dev/null
 mapfile -t again <"$work/out2" 2>/dev/null
 source "$repo/tests/lib.sh"
@@ -130,6 +153,7 @@ check "true" "${again[1]:-}" 'its chat is shown'
 check "0" "${gone[0]:-}" 'a vanished saved session gives no error'
 check "keep me" "${gone[1]:-}" 'its unsent prompt is still put back'
 check '[{"agent":"opencode","draft":"keep me","visible":true}]' "$(python3 -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1])), sort_keys=True, separators=(",", ":")))' "$gone_record" 2>/dev/null)" 'the record keeps the draft and drops the session'
+check "1" "${listfail[0]:-}" 'a failed session listing still tries the load instead of dropping the session'
 
 [ "$fails" = 0 ] && echo "ok: codecompanion chats"
 exit "$fails"
