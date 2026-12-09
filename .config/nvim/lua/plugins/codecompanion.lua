@@ -1496,7 +1496,14 @@ local function save_chats()
   -- a throwaway chat in a Neovim that never restored leaves the previous record alone
   if #saved > 0 or (restored and not pending) then
     vim.fn.mkdir(vim.fs.dirname(file), "p")
-    vim.fn.writefile({ vim.json.encode(saved) }, file)
+    -- write aside, then rename: a write cut off (full disk, crash) must not leave a broken record
+    local tmp = ("%s.tmp.%d"):format(file, vim.fn.getpid())
+    if vim.fn.writefile({ vim.json.encode(saved) }, tmp) == 0 and vim.uv.fs_rename(tmp, file) then
+      tmp = nil
+    end
+    if tmp then
+      vim.fn.delete(tmp)
+    end
   end
   local registry = require("codecompanion.interactions.shared.registry")
   for _, chat in ipairs(open_chats()) do

@@ -308,6 +308,20 @@ writef(drive .. "/.Trash-" .. uidv .. "/files/del.txt", "D")
 writef(drive .. "/.Trash-" .. uidv .. "/info/del.txt.trashinfo", "[Trash Info]\nPath=" .. drive .. "/del.txt\nDeletionDate=2026-01-01T00:00:00\n")
 ok = H.undo_entry({ kind = "trash", paths = { drive .. "/del.txt" } })
 check("D", readf(drive .. "/del.txt"), "drive trash: undo of yazi's trash restores from the drive's trash")
+-- many files from one folder: the drive is looked up once, not once per file
+local many = {}
+for i = 1, 3 do
+  local name = "m" .. i .. ".txt"
+  writef(drive .. "/.Trash-" .. uidv .. "/files/" .. name, "M")
+  writef(drive .. "/.Trash-" .. uidv .. "/info/" .. name .. ".trashinfo", "[Trash Info]\nPath=" .. drive .. "/" .. name .. "\nDeletionDate=2026-01-01T00:00:00\n")
+  table.insert(many, drive .. "/" .. name)
+end
+calls = {}
+ok = H.undo_entry({ kind = "trash", paths = many })
+check(true, ok, "drive trash: undo of three files works")
+local stats = 0
+for _, c in ipairs(calls) do stats = stats + (c == "stat" and 1 or 0) end
+check(1, stats, "drive trash: one stat for three files in one folder")
 fake.stat, gio_refuses = nil, false
 
 -- a short write (full disk) keeps the history file as it was

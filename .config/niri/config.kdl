@@ -582,7 +582,8 @@ binds {
     // Mod+Shift+Space { switch-layout "prev"; }
 
     Print {
-        spawn "sh" "-c" "grim -g \"$(slurp)\" - | satty --filename -"
+        // Esc in slurp prints no region: stop there instead of starting satty with no image
+        spawn "sh" "-c" "g=$(slurp) && grim -g \"$g\" - | satty --filename -"
     }
     Shift+Print {
         spawn "sh" "-c" "grim - | satty --filename -"

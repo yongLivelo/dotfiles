@@ -479,9 +479,14 @@ end
 -- drive (`.Trash/<uid>`, `.Trash-<uid>`), which yazi's own trash uses on drives like /tmp.
 local function trash_dirs(paths)
 	local info, files = trash_info_dir()
-	local dirs, seen = { { info = info, files = files } }, {}
+	local dirs, seen, tops = { { info = info, files = files } }, {}, {}
 	for _, p in ipairs(paths) do
-		local top = mount_top(p)
+		-- one `stat` per folder, not per file: a big trash undo would start thousands
+		local parent = p:match("^(.*)/") or ""
+		if tops[parent] == nil then
+			tops[parent] = mount_top(p) or false
+		end
+		local top = tops[parent]
 		if top and user_id() ~= "" then
 			local root = top == "/" and "" or top
 			for _, base in ipairs({ root .. "/.Trash/" .. user_id(), root .. "/.Trash-" .. user_id() }) do
