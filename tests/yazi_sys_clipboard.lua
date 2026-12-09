@@ -3,7 +3,8 @@
 -- "name (1)", overwrite replaces and trashes the old file, a failed copy puts the original back (also a
 -- folder whose copy fails partway), a folder copies with its contents, symlinks inside a folder
 -- stay links (a yanked symlink itself is copied as what it points to), and a failed copy with nothing in the way leaves nothing behind, a folder given as ".../dir/" pastes. Copies fail for real
--- (an unreadable source file), since the plugin copies with `cp -a`.
+-- (an unreadable source file), since the plugin copies with `cp -a`. A capital O/R with one file
+-- is that choice (it used to skip); with several it applies to all.
 -- usage: lua tests/yazi_sys_clipboard.lua
 
 local fails = 0
@@ -238,6 +239,20 @@ sh("mkdir -p " .. q(work .. "/g"))
 msg = paste(work .. "/g", { work .. "/proj/" })
 check("Pasted 1 file(s)", msg, "trailing slash: pasted")
 check("A", readf(work .. "/g/proj/a.txt"), "trailing slash: folder copied by its name")
+
+-- 12) a capital answer with one file is that choice too (O overwrites, R renames), never a skip
+writef(work .. "/b/x.txt", "OLD")
+paste(work .. "/b", { work .. "/a/x.txt" }, { "O" })
+check("NEW", readf(work .. "/b/x.txt"), "capital O with one file: overwritten")
+writef(work .. "/b/x.txt", "OLD")
+paste(work .. "/b", { work .. "/a/x.txt" }, { "R" })
+check("NEW", readf(work .. "/b/x (1).txt"), "capital R with one file: renamed copy")
+-- with several files a capital still applies to all: one answer, both overwritten
+writef(work .. "/a/y.txt", "NEWY")
+writef(work .. "/b/x.txt", "OLD")
+writef(work .. "/b/y.txt", "OLDY")
+paste(work .. "/b", { work .. "/a/x.txt", work .. "/a/y.txt" }, { "O" })
+check("NEW NEWY", readf(work .. "/b/x.txt") .. " " .. readf(work .. "/b/y.txt"), "capital O with two files: both overwritten")
 
 sh("rm -rf " .. q(work))
 if fails == 0 then

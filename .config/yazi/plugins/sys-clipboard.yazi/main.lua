@@ -309,10 +309,10 @@ function M:ask_conflict(name, multiple)
 	if event ~= 1 or not value or value == "" then
 		return "skip", nil
 	end
-	local c = value:sub(1, 1)
+	local typed = value:sub(1, 1)
+	local c = typed:lower() -- a capital with one file still means that choice, not skip
 	local apply_all = nil
-	if multiple and c == c:upper() then
-		c = c:lower()
+	if multiple and typed ~= c then
 		if c == "o" then
 			apply_all = "overwrite"
 		elseif c == "r" then

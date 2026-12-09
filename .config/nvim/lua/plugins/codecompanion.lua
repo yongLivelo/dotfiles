@@ -1046,213 +1046,28 @@ local function session_picker(all)
   end)
 end
 
--- Answer an agent's `elicitation/create` (Claude's AskUserQuestion, OpenCode/agy/Codex questions) with
--- popups: a select per choice field (multi-select loops until Done), an input for free text.
--- `<key>_custom` fields (Claude's per-question "Other" box) are offered as "Type my own answer".
+-- Answer an agent's `elicitation/create` with popups (lua/ai_questions.lua)
 local function answer_elicitation(conn, msg)
-  local params = msg.params or {}
   alert(conn.adapter.formatted_name, "Has a question", "waiting")
-  local function reply(result)
+  require("ai_questions").answer(msg.params or {}, function(result)
     conn:send_result(msg.id, result)
     alert(nil, nil, "working")
-  end
-  if params.mode == "url" then
-    return vim.ui.select(
-      { "Open " .. tostring(params.url), "Cancel" },
-      { prompt = params.message or "Agent" },
-      function(_, i)
-        if i == 1 then
-          vim.ui.open(params.url)
-        end
-        reply({ action = i == 1 and "accept" or "cancel" })
-      end
-    )
-  end
-
-  local schema = params.requestedSchema or {}
-  local props = schema.properties or {}
-  local required = {}
-  for _, key in ipairs(schema.required or {}) do
-    required[key] = true
-  end
-  local keys = vim.tbl_filter(function(key)
-    return not (key:match("_custom$") and props[key:gsub("_custom$", "")])
-  end, vim.tbl_keys(props))
-  local function natural(key) -- JSON object order is lost in Lua: question_2 before question_10
-    return (key:gsub("%d+", function(d)
-      return ("%08d"):format(tonumber(d))
-    end))
-  end
-  table.sort(keys, function(a, b)
-    return natural(a) < natural(b)
   end)
-
-  local content, index = vim.empty_dict(), 0 -- {} would go out as [] when every field is skipped
-  local ask
-  local function own_answer(key, value, on_done)
-    vim.ui.input({ prompt = "Your answer: " }, function(text)
-      if text and text ~= "" then
-        local custom = props[key .. "_custom"] and key .. "_custom"
-        content[custom or key] = text
-        if value ~= nil and custom then
-          content[key] = value
-        end
-      end
-      on_done()
-    end)
-  end
-  ask = function()
-    index = index + 1
-    local key = keys[index]
-    if not key then
-      return reply({ action = "accept", content = content })
-    end
-    local prop = props[key]
-    local prompt = (prop.title and prop.title ~= "Other" and prop.title .. ": " or "")
-      .. (prop.description or (#keys == 1 and params.message) or params.message or key)
-    local list = prop.type == "array" and prop.items or prop
-    local options = {}
-    for _, o in ipairs(list.oneOf or list.anyOf or {}) do
-      table.insert(options, { value = o.const, label = o.title or tostring(o.const), desc = o.description })
-    end
-    for _, v in ipairs(list.enum or {}) do
-      table.insert(options, { value = v, label = tostring(v) })
-    end
-    if prop.type == "boolean" then
-      options = { { value = true, label = "Yes" }, { value = false, label = "No" } }
-    end
-    local custom = props[key .. "_custom"] ~= nil
-
-    if #options == 0 then -- free text or number
-      return vim.ui.input({ prompt = prompt .. " " }, function(text)
-        if text == nil then
-          return reply({ action = "cancel" })
-        end
-        local numeric = prop.type == "number" or prop.type == "integer"
-        local value = numeric and tonumber(text) or (not numeric and text) or nil
-        if text ~= "" and value ~= nil then
-          content[key] = value
-        elseif text ~= "" or required[key] then
-          index = index - 1 -- not a number, or required and empty: ask again
-        end
-        ask()
-      end)
-    end
-
-    local function label(o)
-      return o.label .. ((o.desc and o.desc ~= o.label) and ("  — " .. o.desc) or "")
-    end
-    if prop.type ~= "array" then
-      local items = vim.list_extend({}, options)
-      if custom then
-        table.insert(items, { own = true, label = "✎ Type my own answer" })
-      end
-      return vim.ui.select(items, { prompt = prompt, format_item = label }, function(choice)
-        if not choice then
-          return reply({ action = "cancel" })
-        end
-        if choice.own then
-          return own_answer(key, nil, ask)
-        end
-        content[key] = choice.value
-        ask()
-      end)
-    end
-
-    local picked = {}
-    local function pick()
-      local items = {}
-      for _, o in ipairs(options) do
-        table.insert(items, { option = o, label = (picked[o] and "[x] " or "[ ] ") .. o.label, desc = o.desc })
-      end
-      if custom then
-        table.insert(items, { own = true, label = "✎ Type my own answer" })
-      end
-      table.insert(items, { done = true, label = "✔ Done" })
-      vim.ui.select(items, { prompt = prompt .. " (pick several, then Done)", format_item = label }, function(choice)
-        if not choice then
-          return reply({ action = "cancel" })
-        end
-        if choice.option then
-          picked[choice.option] = not picked[choice.option] or nil
-          return pick()
-        end
-        local values = {}
-        for _, o in ipairs(options) do
-          if picked[o] then
-            table.insert(values, o.value)
-          end
-        end
-        content[key] = values
-        if choice.own then
-          return own_answer(key, values, ask)
-        end
-        ask()
-      end)
-    end
-    pick()
-  end
-  ask()
 end
 
 -- Esc twice (within a second) stops a running agent, like the agent TUIs; `q` still works too.
 local esc_pressed_at = 0
 -- Usage limit: a turn that fails on a subscription's usage limit gets "continue" sent in its chat a
--- minute after the reset, unless you write in that chat first. The reset is read from the error as
--- local time: Claude's "...limit · resets 7pm (Asia/Manila)" or "resets Dec 9, 3am", Codex's
--- "...usage limit... try again at 3:45 PM." or "try again at Dec 10th, 2026 3:45 PM.". A limit that
--- doesn't say when (agy's "You have exhausted your quota on this model.") is retried every 30 min.
-local MONTHS =
-  { jan = 1, feb = 2, mar = 3, apr = 4, may = 5, jun = 6, jul = 7, aug = 8, sep = 9, oct = 10, nov = 11, dec = 12 }
+-- minute after the reset, unless you write in that chat first. lua/ai_usage_limit.lua reads the
+-- reset from the error; a limit that doesn't say when (agy's) is retried every 30 min.
+local usage_limit = require("ai_usage_limit")
 local LIMIT_RETRY = 30 * 60
-local function limit_reset_in(text, now)
-  local s = text:lower()
-  local when = s:match("limit.-resets%s+([^%(]-)%s*%(")
-    or s:match("limit.-resets%s+(.-)%s*$")
-    or s:match("limit.-try again at%s+(.-)%.?%s*$")
-  if not when then
-    return nil
-  end
-  local mon, day, rest = when:match("^(%a+)%s+(%d%d?)%a*,%s*(.*)$") -- a date first: "dec 10th, 2026 3:45 pm"
-  local year = rest and rest:match("^(%d%d%d%d)%s")
-  if year then
-    rest = rest:sub(6)
-  end
-  local h, m, ampm = (rest or when):match("^(%d%d?):?(%d*)%s*([ap]m)$")
-  if not h or (mon and not MONTHS[mon:sub(1, 3)]) then
-    return nil
-  end
-  local t = os.date("*t", now)
-  t.isdst = nil -- let os.time work out DST for the reset time, not copy today's (an hour off across a change)
-  t.hour, t.min, t.sec = tonumber(h) % 12 + (ampm == "pm" and 12 or 0), tonumber(m) or 0, 0
-  if not mon then
-    local at = os.time(t)
-    return ((at > now) and at or at + 86400) - now -- seconds; a time already past today means tomorrow
-  end
-  t.month, t.day, t.year = MONTHS[mon:sub(1, 3)], tonumber(day), tonumber(year) or t.year
-  local at = os.time(t)
-  if not year and at < now - 86400 then -- "Jan 2" read in December is next year's
-    t.year = t.year + 1
-    at = os.time(t)
-  end
-  return math.max(at - now, 0)
-end
-
--- a usage-limit error, with or without a reset time in it
-local function is_limit(text)
-  local s = text:lower()
-  return s:find("hit your .*limit")
-    or s:find("usage limit")
-    or s:find("limit.-resets")
-    or s:find("out of quota")
-    or s:find("exhausted your quota")
-end
 
 local function continue_after_limit(chat, err)
   local now = os.time()
-  local wait = limit_reset_in(err, now)
+  local wait = usage_limit.reset_in(err, now)
   local name = chat.adapter.formatted_name
-  if not (wait or is_limit(err)) then
+  if not (wait or usage_limit.is_limit(err)) then
     return
   end
   local token = {}

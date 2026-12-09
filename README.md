@@ -278,4 +278,4 @@ source .venv/bin/activate.fish
 
 ## 7. Tests
 
-Run `tests/trash.sh`, `tests/to_resolve.sh`, `tests/godot-nvim.sh`, `tests/vscode-task-gen.sh`, `tests/yazi-plugins.sh`, `tests/pre-commit.sh`, `tests/agent-skills-link.sh`, `tests/workmux-shim.sh`, `tests/codecompanion-questions.sh`, `tests/codecompanion-prompts.sh`, `tests/codecompanion-chats.sh`, `tests/codecompanion-sessions.sh`, `tests/codecompanion-limit.sh`, and `tests/codecompanion-alerts.sh` from the repo root.
+Run `tests/trash.sh`, `tests/to_resolve.sh`, `tests/godot-nvim.sh`, `tests/vscode-task-gen.sh`, `tests/yazi-plugins.sh`, `tests/pre-commit.sh`, `tests/agent-skills-link.sh`, `tests/workmux-shim.sh`, `tests/ai-modules.sh`, `tests/codecompanion-questions.sh`, `tests/codecompanion-prompts.sh`, `tests/codecompanion-chats.sh`, `tests/codecompanion-sessions.sh`, `tests/codecompanion-limit.sh`, and `tests/codecompanion-alerts.sh` from the repo root.
