@@ -476,17 +476,24 @@ local function zoom_chat()
   registry.get(chat.bufnr).open({ winnr = vim.api.nvim_get_current_win() })
 end
 
+-- "user" / "llm" when a chat buffer line is one of CodeCompanion's role headers; a "## " heading
+-- inside a message is not one
+local function role_header(chat, line)
+  local ui = chat.ui
+  local llm = type(ui.roles.llm) == "function" and ui.roles.llm(ui.adapter) or ui.roles.llm
+  return (line == ui:format_header(ui.roles.user) and "user") or (line == ui:format_header(llm) and "llm") or nil
+end
+
 -- Your prompts in a chat (resumed history included), oldest first: { line, lines }. A prompt is
 -- what sits under a "## Me" header, minus the context blockquote CodeCompanion puts first.
 local function user_prompts(chat)
-  local header = "## " .. require("codecompanion.config").interactions.chat.roles.user
   local lines = vim.api.nvim_buf_get_lines(chat.bufnr, 0, -1, false)
   local prompts, i = {}, 1
   while i <= #lines do
-    if lines[i] == header then
+    if role_header(chat, lines[i]) == "user" then
       local first, body = nil, {}
       i = i + 1
-      while i <= #lines and not lines[i]:match("^## ") do
+      while i <= #lines and not role_header(chat, lines[i]) do
         if first or (lines[i] ~= "" and not lines[i]:match("^>")) then
           first = first or i
           table.insert(body, lines[i])
@@ -543,11 +550,10 @@ end
 -- back to an empty prompt.
 local function prompt_nav(chat, dir)
   if vim.api.nvim_get_current_buf() == chat.bufnr then
-    local user_header = "## " .. require("codecompanion.config").interactions.chat.roles.user
     local lines = vim.api.nvim_buf_get_lines(chat.bufnr, 0, -1, false)
     local i = vim.fn.line(".") + dir
     while i >= 1 and i <= #lines do
-      if lines[i]:match("^## ") and lines[i] ~= user_header then
+      if role_header(chat, lines[i]) == "llm" then
         vim.api.nvim_win_set_cursor(0, { i, 0 })
         return vim.cmd("normal! zt")
       end

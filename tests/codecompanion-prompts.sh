@@ -22,8 +22,8 @@ local function say(lines)
   vim.api.nvim_buf_set_lines(input.bufnr, 0, -1, false, lines)
   chat.prompt:_write_to_chat_buffer()
 end
-say({ "first question", "second line" })
-chat:add_buf_message({ role = "llm", content = "answer one" })
+say({ "first question", "## Steps", "second line" })
+chat:add_buf_message({ role = "llm", content = "answer one\n\n## Summary\n\nmore of answer one" })
 say({ "second question" })
 chat:add_buf_message({ role = "llm", content = "answer two" })
 local function key(k) vim.api.nvim_feedkeys(vim.keycode(k), "mx", false) end
@@ -44,7 +44,7 @@ vim.api.nvim_win_set_cursor(0, { vim.api.nvim_buf_line_count(chat.bufnr), 0 })
 local jumps = {}
 for _, k in ipairs({ "<C-p>", "<C-p>", "<C-n>" }) do
   key(k)
-  table.insert(jumps, vim.fn.getline("."):match("^## ") and "answer" or vim.fn.getline("."))
+  table.insert(jumps, vim.fn.getline("."):match("^## CodeCompanion") and "answer" or vim.fn.getline("."))
 end
 table.insert(out, table.concat(jumps, ","))
 vim.fn.writefile(out, vim.env.OUT)
@@ -55,12 +55,12 @@ OUT="$work/out" timeout 60 nvim --headless -c "luafile $work/t.lua" >/dev/null 2
 mapfile -t got <"$work/out" 2>/dev/null
 source "$repo/tests/lib.sh"
 check "second question" "${got[0]:-}" '<C-p> recalls the newest prompt'
-check "first question|second line" "${got[1]:-}" '<C-p> again recalls the older, multi-line prompt'
-check "first question|second line" "${got[2]:-}" '<C-p> stops at the oldest'
+check "first question|## Steps|second line" "${got[1]:-}" '<C-p> again recalls the older, multi-line prompt, a ## heading in it included'
+check "first question|## Steps|second line" "${got[2]:-}" '<C-p> stops at the oldest'
 check "second question" "${got[3]:-}" '<C-n> moves back to the newer prompt'
 check "" "${got[4]-x}" '<C-n> past the newest clears the prompt'
 check "my draft" "${got[5]:-}" 'a typed draft is never replaced'
-check "answer,answer,answer" "${got[6]:-}" 'in the history <C-p>/<C-n> land on answers'
+check "answer,answer,answer" "${got[6]:-}" 'in the history <C-p>/<C-n> land on answer headers, not ## headings inside answers'
 
 [ "$fails" = 0 ] && echo "ok: codecompanion prompts"
 exit "$fails"
