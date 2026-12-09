@@ -622,6 +622,7 @@ local function chat_for(agent_name, lister)
       and conn
       and conn.session_id
       and not is_used(chat)
+      and not chat._loading -- looks unused until its load ends; a second load would delete the first
       and chat.ui.input:get_prompt() == "" -- keep a chat holding a draft for that draft
     then
       return chat
@@ -754,6 +755,7 @@ render_loaded = function(chat)
 end
 
 local function load_into(chat, session, opts, on_done)
+  chat._loading = true
   require("codecompanion.utils.async").sync(function()
     local conn = chat.acp_connection
     local ok = conn and conn:is_ready() and true or false
@@ -783,6 +785,7 @@ local function load_into(chat, session, opts, on_done)
       })
     end
     vim.schedule(function()
+      chat._loading = nil
       if ok then
         require("codecompanion.interactions.chat.acp.commands").link_buffer_to_session(chat.bufnr, conn.session_id)
         chat._loaded = { updates = updates, title = session.title, draft = opts.draft }
@@ -907,8 +910,14 @@ local function session_picker(all)
       on_items(items)
     end)
   end
+  -- agents send UTC ("2026-12-09T13:05:06.824Z"); show local time
   local function when(item)
-    return item.updatedAt and item.updatedAt:gsub("T", " "):sub(1, 16) or ""
+    local y, mo, d, h, mi, s = (item.updatedAt or ""):match("^(%d+)-(%d+)-(%d+)T(%d+):(%d+):(%d+)")
+    if not y then
+      return ""
+    end
+    local t = os.time({ year = y, month = mo, day = d, hour = h, min = mi, sec = s }) -- read as local
+    return os.date("%Y-%m-%d %H:%M", t + os.time() - os.time(os.date("!*t")))
   end
   local function act(picker, fn)
     local selected = picker:selected({ fallback = true })
