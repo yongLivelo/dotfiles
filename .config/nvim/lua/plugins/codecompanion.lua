@@ -1074,7 +1074,7 @@ local function answer_elicitation(conn, msg)
     return natural(a) < natural(b)
   end)
 
-  local content, index = {}, 0
+  local content, index = vim.empty_dict(), 0 -- {} would go out as [] when every field is skipped
   local ask
   local function own_answer(key, value, on_done)
     vim.ui.input({ prompt = "Your answer: " }, function(text)

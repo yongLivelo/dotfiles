@@ -11,6 +11,7 @@ local function state_dir()
 	return base .. "/yazi-action-history"
 end
 
+-- not ya.json_encode: it writes a non-UTF-8 file name as a byte array, which decodes to a table
 local function json_escape(s)
 	s = s:gsub("\\", "\\\\"):gsub('"', '\\"'):gsub("\n", "\\n"):gsub("\r", "\\r"):gsub("\t", "\\t")
 	return s
@@ -906,9 +907,8 @@ function M:create()
 	if is_dir then
 		ok, err = fs.create("dir_all", target)
 	else
-		local parent = tostring(target):match("^(.+)/[^/]+$")
-		if parent and parent ~= "" then
-			fs.create("dir_all", Url(parent))
+		if top ~= tostring(target) then -- some parent folders are missing
+			fs.create("dir_all", Url(tostring(target):match("^(.+)/[^/]+$")))
 		end
 		ok, err = fs.write(target, "")
 	end
