@@ -342,5 +342,24 @@ check(nil, H.save_state({}, {}), "short write: save reports failure")
 io.open = real_open
 check(before, readf(hist), "short write: history file untouched")
 
+-- 13) `a` with "new/sub/f.txt" makes the folders too: undo trashes them all, redo brings them back
+os.execute("rm -rf " .. work .. "/nest && mkdir -p " .. work .. "/nest")
+local real_url, real_input, real_cwd = _G.Url, ya.input, cx.active.current.cwd
+_G.Url = function(p)
+  local u = real_url(p)
+  u.join = function(_, child) return _G.Url(p .. "/" .. child) end
+  return setmetatable(u, { __tostring = function() return p end })
+end
+ya.input = function() return "new/sub/f.txt", 1 end
+cx.active.current.cwd = work .. "/nest"
+fresh_state({}, {})
+M:create()
+check(true, exists(work .. "/nest/new/sub/f.txt"), "nested create: file made")
+M:undo()
+check(false, exists(work .. "/nest/new"), "nested create: undo trashes the folders it made")
+M:redo()
+check(true, exists(work .. "/nest/new/sub/f.txt"), "nested create: redo brings them back")
+_G.Url, ya.input, cx.active.current.cwd = real_url, real_input, real_cwd
+
 os.execute("rm -rf " .. work)
 if fails == 0 then print("ok: yazi action-history") else os.exit(1) end

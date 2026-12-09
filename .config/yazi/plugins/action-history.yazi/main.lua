@@ -883,6 +883,13 @@ function M:create()
 		return notify("warn", "Already exists: " .. clean)
 	end
 
+	-- "new/file.txt" also makes "new": record the topmost folder made, so undo trashes it too
+	local top = tostring(target)
+	local parent = top:match("^(.+)/[^/]+$")
+	while parent and not path_exists(parent) do
+		top, parent = parent, parent:match("^(.+)/[^/]+$")
+	end
+
 	local ok, err
 	if is_dir then
 		ok, err = fs.create("dir_all", target)
@@ -900,7 +907,7 @@ function M:create()
 
 	push_undo_sync({
 		kind = "create",
-		paths = { tostring(target) },
+		paths = { top },
 	}, true)
 	notify("info", "Created: " .. clean)
 end
