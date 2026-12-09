@@ -170,8 +170,19 @@ end
 
 -- One session-less connection per agent, kept warm for listing sessions and handed to a new chat
 -- when one is needed, so switching never waits for an agent to start. Call from a coroutine.
-local listers = {}
+-- Each holds an agent process (agy ~370 MB, OpenCode ~290 MB), so one unused for 10 min is stopped;
+-- the next picker starts it again (up to ~4 s for agy's first listing).
+local LISTER_IDLE_MS = 10 * 60 * 1000
+local listers, lister_used = {}, {}
 local function get_lister(name)
+  lister_used[name] = vim.uv.now()
+  vim.defer_fn(function()
+    local idle = listers[name]
+    if idle and vim.uv.now() - lister_used[name] >= LISTER_IDLE_MS then
+      listers[name] = nil
+      pcall(idle.disconnect, idle) -- no session to close: it only ends the process
+    end
+  end, LISTER_IDLE_MS)
   local conn = listers[name]
     or require("codecompanion.acp").new({ adapter = require("codecompanion.adapters").resolve(name) })
   listers[name] = conn
@@ -756,7 +767,9 @@ local function load_into(chat, session, opts, on_done)
         timeout = conn.adapter_modified.defaults.timeout or 20000, -- as session_list itself
       })
       if works then
-        ok = vim.iter(raw_session_list(conn)):any(function(s)
+        -- that answer is the first page; list the rest only when there is more
+        local listed = works.nextCursor and raw_session_list(conn) or works.sessions or {}
+        ok = vim.iter(listed):any(function(s)
           return s.sessionId == session.sessionId
         end)
       end

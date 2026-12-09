@@ -421,5 +421,28 @@ M:undo()
 check("TUESDAY", readf(work .. "/tr/notes.txt"), "trash undo retry: the copy from that action")
 check("A", readf(work .. "/tr/a.txt"), "trash undo retry: the blocked path too")
 
+-- 16) d notes, a notes (new, empty), u, u: the second u restores the trashed notes, not the empty
+-- file the first u trashed later; the entry's time decides. A copy trashed after it still comes back
+-- when it is the only one (yazi may record the event a moment before the trash is written).
+os.execute("rm -rf " .. work .. "/tr " .. tinfo .. " " .. tfiles .. " && mkdir -p " .. work .. "/tr " .. tinfo .. " " .. tfiles)
+trashed("n.txt", work .. "/tr/n.txt", "2026-12-08T10:00:00", "MY NOTES")
+trashed("n.txt.2", work .. "/tr/n.txt", "2026-12-08T10:05:00", "")
+fresh_state({ { kind = "trash", paths = { work .. "/tr/n.txt" }, at = "2026-12-08T10:00:00" } })
+M:undo()
+check("MY NOTES", readf(work .. "/tr/n.txt"), "trash undo: the copy from that trash, not a later one")
+trashed("late.txt", work .. "/tr/late.txt", "2026-12-08T10:00:02", "LATE")
+fresh_state({ { kind = "trash", paths = { work .. "/tr/late.txt" }, at = "2026-12-08T10:00:01" } })
+M:undo()
+check("LATE", readf(work .. "/tr/late.txt"), "trash undo: a copy written just after the event")
+-- redo trashes again now, so the next undo takes that copy, not the older one
+os.execute("rm -f " .. work .. "/tr/n.txt.*")
+local entry = { kind = "trash", paths = { work .. "/tr/n.txt" }, at = "2026-12-08T10:00:00" }
+H.redo_entry(entry)
+check(true, entry.at > "2026-12-08T10:00:00", "trash redo: entry time moves to the new trash")
+fresh_state({}, {})
+subs.trash({ urls = { work .. "/tr/x" } })
+local recorded = H.load_state()[1]
+check(true, recorded ~= nil and recorded.at == os.date("%Y-%m-%dT%H:%M:%S"), "a recorded trash keeps its time")
+
 os.execute("rm -rf " .. work)
 if fails == 0 then print("ok: yazi action-history") else os.exit(1) end

@@ -539,7 +539,15 @@ local function read_trash_info(path)
 	return nil
 end
 
-local function restore_paths_from_trash(paths)
+-- DeletionDate format (local time), so dates compare as strings
+local function now_stamp()
+	return os.date("%Y-%m-%dT%H:%M:%S")
+end
+
+-- before: prefer copies trashed at or before it (a trash entry's time). Without it, a copy of the same
+-- path trashed later (a new file of that name, trashed by undoing its create) would come back instead.
+-- shortcut: second resolution, so a new copy trashed in the same second as the original still wins
+local function restore_paths_from_trash(paths, before)
 	local wanted = {}
 	local norm_paths = {}
 	for _, p in ipairs(paths) do
@@ -583,7 +591,14 @@ local function restore_paths_from_trash(paths)
 			end
 		end
 	end
+	-- newest first, but copies trashed after `before` last (still taken when nothing older is there)
+	local function late(m)
+		return before ~= nil and m.date > before
+	end
 	table.sort(matches, function(a, b)
+		if late(a) ~= late(b) then
+			return late(b)
+		end
 		return a.date > b.date
 	end)
 
@@ -754,7 +769,7 @@ local function undo_entry(entry)
 			return true, "Restored last trashed batch"
 		end
 		-- no fallback to trash-undo here: it restores the newest batch, which may be unrelated files
-		local ok, restored = restore_paths_from_trash(entry.paths)
+		local ok, restored = restore_paths_from_trash(entry.paths, entry.at)
 		if ok then
 			return true, string.format("Restored %d item%s", restored, restored == 1 and "" or "s")
 		end
@@ -790,6 +805,7 @@ local function redo_entry(entry)
 		-- no fallback to trash-redo here: it re-trashes the newest trash-undo batch, which may be unrelated files
 		local ok, err = trash_paths(entry.paths)
 		if ok then
+			entry.at = now_stamp() -- the next undo restores these copies, trashed just now
 			return true, "Re-trashed selected paths"
 		end
 		return false, err
@@ -843,7 +859,7 @@ function M:setup()
 			for _, u in ipairs(urls) do
 				table.insert(paths, tostring(u))
 			end
-			push_undo(self, { kind = "trash", paths = paths })
+			push_undo(self, { kind = "trash", paths = paths, at = now_stamp() })
 		end
 	end)
 
