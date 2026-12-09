@@ -75,9 +75,57 @@ local function workmux(status)
   end)
 end
 
+-- a tmux client started over SSH (its process has an sshd ancestor)
+local function over_ssh(pid)
+  for _ = 1, 64 do
+    local f = io.open("/proc/" .. pid .. "/stat")
+    if not f then
+      return false
+    end
+    local comm, ppid = (f:read("*l") or ""):match("^%d+ %((.*)%) %S+ (%d+)")
+    f:close()
+    if comm and comm:match("^sshd") then
+      return true
+    end
+    if not ppid or ppid == "0" then
+      return false
+    end
+    pid = ppid
+  end
+  return false
+end
+
+-- Is Neovim on screen here? tmux reports a pane focused while any client showing it is, and an
+-- SSH client stays "focused" for good (a phone app in the background), so FocusLost never comes:
+-- in tmux, also require a client on this machine that shows Neovim's window and has focus.
+local function on_screen()
+  if not focused then
+    return false
+  end
+  local pane = vim.env.TMUX and vim.env.TMUX_PANE
+  if not pane then
+    return true
+  end
+  local fmt = "#{client_pid} #{window_id} #{client_flags}"
+  local res = vim
+    .system({ "tmux", "display", "-p", "-t", pane, "#{window_id}", ";", "list-clients", "-F", fmt }, { text = true })
+    :wait(1000)
+  local lines = res.code == 0 and vim.split(res.stdout or "", "\n", { trimempty = true }) or {}
+  if #lines == 0 then
+    return true -- tmux didn't answer: trust FocusLost alone
+  end
+  for i = 2, #lines do
+    local pid, win, flags = lines[i]:match("^(%d+) (%S+) (%S+)")
+    if win == lines[1] and (("," .. flags .. ","):find(",focused,", 1, true)) and not over_ssh(pid) then
+      return true
+    end
+  end
+  return false
+end
+
 local function alert(agent, message, status)
   workmux(status)
-  if message and not focused and vim.fn.executable("agent-notify") == 1 then
+  if message and vim.fn.executable("agent-notify") == 1 and not on_screen() then
     vim.system({ "agent-notify", agent, message, vim.fn.getcwd() })
   end
 end
