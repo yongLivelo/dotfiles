@@ -112,7 +112,7 @@ Install plugins (`C-a I` after cloning):
 git clone https://github.com/tmux-plugins/tpm ~/.tmux/plugins/tpm
 ```
 
-`extended-keys on` is set so modified keys (e.g. `Ctrl-Shift-C`) reach Neovim intact, and `allow-passthrough on` lets Kitty images and agent notifications through; in tmux `C-a E` opens the pane's full scrollback in a Neovim popup with its colors (baleia.nvim) and whole, searchable lines (`q` closes) and `C-a A` opens an AI CLI popup in the current directory. In Neovim `Ctrl-C` (normal mode) quits, `Ctrl-Alt-C` closes the window (`:q`, refuses on unsaved changes), `Ctrl-Shift-C` saves and quits, and `<leader>ay` (normal/visual) yanks `@relative/path#Lstart-Lend` to the system clipboard.
+`extended-keys on` is set so modified keys (e.g. `Ctrl-Shift-C`) reach Neovim intact, and `allow-passthrough on` lets Kitty images through; in tmux `C-a E` opens the pane's full scrollback in a Neovim popup with its colors (baleia.nvim) and whole, searchable lines (`q` closes) and `C-a A` opens an AI CLI popup in the current directory. In Neovim `Ctrl-C` (normal mode) quits, `Ctrl-Alt-C` closes the window (`:q`, refuses on unsaved changes), `Ctrl-Shift-C` saves and quits, and `<leader>ay` (normal/visual) yanks `@relative/path#Lstart-Lend` to the system clipboard.
 
 ### GUI-launched terminals
 
@@ -122,7 +122,7 @@ git clone https://github.com/tmux-plugins/tpm ~/.tmux/plugins/tpm
 
 ### AI agents: OpenCode, Claude Code, Antigravity (`agy`) & Codex
 
-On a new machine, after stow (§3), run these once and in this order. Stow alone already gives every agent your own skills (`/push`, `socratic-tutor` in `~/.agents/skills`), the global rules, keybindings, themes, notification hooks and the list of plugins to enable; these steps add what is not in the repo. Nothing is linked automatically after that: rerun `agent-skills-link` whenever you add or remove a skill. All four get the same MCP servers (Context7, Playwright with your installed Chrome, DaVinci Resolve); OpenCode, agy and Codex read them from the repo, Claude and Resolve's Python env need step 5.
+On a new machine, after stow (§3), run these once and in this order. Stow alone already gives every agent your own skills (`/push`, `socratic-tutor` in `~/.agents/skills`), the global rules, keybindings, themes, notification hooks (all four alert through `agent-notify`; OpenCode through its tracked `plugins/agent-notify` TUI plugin) and the list of plugins to enable; these steps add what is not in the repo. Nothing is linked automatically after that: rerun `agent-skills-link` whenever you add or remove a skill. All four get the same MCP servers (Context7, Playwright with your installed Chrome, DaVinci Resolve); OpenCode, agy and Codex read them from the repo, Claude and Resolve's Python env need step 5.
 
 ```bash
 # 1. log in to each agent

@@ -17,6 +17,6 @@
   },
   "animations": true,
   "attention": {
-    "notifications": true
+    "notifications": false
   }
 }

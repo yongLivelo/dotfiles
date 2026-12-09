@@ -49,7 +49,7 @@ stow --no-folding --delete .  # remove symlinks
 
 - Tmux prefix is `C-a` (not `C-b`); press `C-a C-a` to open the sesh+fzf session picker
 - In tmux, `prefix+w` opens the workmux menu (add/open/remove/close/dashboard/sidebar); `C-s` opens the workmux dashboard, `C-t` toggles the workmux sidebar, `C-a E` opens the pane's full scrollback in a Neovim popup with its colors (baleia.nvim) and whole, searchable lines (`q` closes), and `C-a A` opens an AI CLI popup in the current directory
-- Tmux sets `allow-passthrough on` so Kitty graphics (`snacks.image`) and agent desktop notifications (OSC 99) reach the terminal
+- Tmux sets `allow-passthrough on` so Kitty graphics (`snacks.image`) reach the terminal
 - Outside tmux, Ctrl-A in fish also opens the sesh picker
 - In fish vi modes, `Ctrl-Y` runs `y` (yazi, auto-cd on exit) and `Ctrl-Z` runs zoxide's interactive `cdi` picker; both repaint the oh-my-posh prompt afterwards
 - Sesh sessions are defined in `.config/sesh/sesh.toml`; window layouts are fish scripts in `.config/sesh/scripts/*.fish` (`general.fish`: a `console` window with two shells and an `editor` window running Neovim with the restored session and its AI chats via `:CodeCompanionRestore`, or a new chat; workmux worktree windows open the same Neovim with chats; an agent in a tmux pane comes from `C-a A`)
@@ -99,7 +99,7 @@ Four CLIs share one setup: OpenCode, Claude Code, Antigravity (`agy`) and Codex.
 | MCP (Context7, Playwright, Resolve) | `mcp` in `opencode.jsonc`             | `claude mcp add -s user` (`~/.claude.json`, untracked, see README) | `.gemini/config/mcp_config.json`        | `[mcp_servers]` in `config.toml`          |
 | `Ctrl-E` edits                  | `cli.json` `prompt.editor`                 | `keybindings.json` `chat:externalEditor`            | `keybindings.json` `edit.open_editor`             | `tui.keymap.global.open_external_editor`  |
 | `Ctrl-Alt-U/D` half-page scroll | default `session.half.page.up/down`        | `keybindings.json` `Scroll` + `Transcript` contexts | `keybindings.json` `navigation.half_page_up/down` | `tui.keymap.pager` (transcript, `Ctrl-T`) |
-| Notifications                   | `cli.json` `attention.notifications` (OSC) | `Stop`/`Notification` hooks → `agent-notify`        | `desktop-notify` Stop hook → `agent-notify`       | `notify` → `agent-notify`                 |
+| Notifications                   | `plugins/agent-notify/tui.ts` → `agent-notify` (built-in `attention.notifications` off) | `Stop`/`Notification` hooks → `agent-notify`        | `desktop-notify` Stop hook → `agent-notify`       | `notify` → `agent-notify`                 |
 | Notifications in Neovim         | CodeCompanion → `agent-notify` + workmux   | same (its hooks muted by `AGENT_NOTIFY=off` and `agent-bin/workmux`) | same                                              | same                                      |
 | Tokyo Night                     | built-in `tokyonight`                      | `custom:tokyonight` (`themes/tokyonight.json`)      | `colorScheme: "tokyo night"`                      | `themes/tokyonight.tmTheme`               |
 | Neovim (ACP)                    | `opencode acp`                             | `claude-agent-acp`                                  | `agy acp`                                         | `codex-acp`                               |
@@ -114,7 +114,7 @@ Four CLIs share one setup: OpenCode, Claude Code, Antigravity (`agy`) and Codex.
 ## OpenCode config
 
 - `.config/opencode/opencode.jsonc` configures the default model and plugins (superpowers, ponytail) — no custom instructions, agents, or permission rules live here.
-- `.config/opencode/cli.json` holds the TUI settings: `tokyonight` theme, `ctrl+e` editor, and `attention.notifications` (desktop alerts when the terminal is unfocused).
+- `.config/opencode/cli.json` holds the TUI settings: `tokyonight` theme, `ctrl+e` editor, and `attention.notifications` off: `plugins/agent-notify/` (a TUI plugin) alerts through `agent-notify` like the other three harnesses, after every turn ("Turn finished" / "Failed", none for an interrupted turn) and when OpenCode asks for a permission or an answer, only for sessions whose turn started in that TUI (all TUIs share one background server and see every session's events).
 - `.config/opencode/.gitignore` intentionally keeps `node_modules/`, package manifests (`package.json`, lockfiles), `service.json` and `tui.jsonc` out of git; custom plugins added under `plugins/` are tracked, as are `opencode.jsonc`, `cli.json` and the `.gitignore` itself.
 - `opencode` is not in Noctalia's `theme.templates.community_ids`, so no theme file is generated here.
 

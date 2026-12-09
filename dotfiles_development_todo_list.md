@@ -23,7 +23,7 @@
   - [x] Third-party skills in every harness: mattpocock/skills (engineering + productivity) and UI/UX Pro Max (`uipro init --ai universal --global`), installed into `~/.agents/skills` and linked by `agent-skills-link`.
 - [x] **Keybindings**: `Ctrl-E` opens `$EDITOR` in all four (`cli.json` `prompt.editor`, agy `edit.open_editor`, `.claude/keybindings.json`, Codex `tui.keymap.global.open_external_editor`), and `Ctrl-Alt-U`/`Ctrl-Alt-D` scroll half a page in all four plus Neovim (OpenCode's default; Claude `Scroll`/`Transcript`, agy `navigation.half_page_*`, Codex transcript pager, nvim `keymaps.lua`); agy and OpenCode already use `Ctrl-P`/`Ctrl-N` for history/menus.
 - [x] **Desktop notifications** (turn finished / needs input):
-  - [x] OpenCode: built-in `attention.notifications` in `cli.json` (kitty OSC 99 through tmux `allow-passthrough on`, only when the terminal is unfocused).
+  - [x] OpenCode: `plugins/agent-notify` TUI plugin calls `agent-notify` like the others (built-in `attention.notifications` off).
   - [x] Claude Code: `Stop` and `Notification` hooks call `agent-notify` next to the workmux hooks.
   - [x] Antigravity: `desktop-notify` `Stop` hook in `.gemini/config/hooks.json`.
   - [x] Codex: `notify` in `.codex/config.toml`.
