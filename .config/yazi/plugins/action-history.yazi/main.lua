@@ -586,7 +586,9 @@ local function restore_paths_from_trash(paths)
 		return a.date > b.date
 	end)
 
-	local restored = 0
+	-- pick every move before making any: a path in the way stops the undo with nothing moved, so a
+	-- retry finds the same copies (once one came back, an older trashed copy of it would block for good)
+	local moves = {}
 	local seen = {}
 	for _, m in ipairs(matches) do
 		if wanted[m.orig] and not seen[m.orig] then
@@ -602,18 +604,23 @@ local function restore_paths_from_trash(paths)
 				-- keep looking: an older matching entry may still have the payload
 			else
 				seen[m.orig] = true
-				local parent = m.orig:match("^(.+)/[^/]+$")
-				if parent and parent ~= "" then
-					fs.create("dir_all", Url(parent))
-				end
-				local ok_mv, move_err = run_cmd("mv", { "--", m.file, m.orig })
-				if not ok_mv then
-					return false, move_err
-				end
-				os.remove(m.info)
-				restored = restored + 1
+				moves[#moves + 1] = m
 			end
 		end
+	end
+
+	local restored = 0
+	for _, m in ipairs(moves) do
+		local parent = m.orig:match("^(.+)/[^/]+$")
+		if parent and parent ~= "" then
+			fs.create("dir_all", Url(parent))
+		end
+		local ok_mv, move_err = run_cmd("mv", { "--", m.file, m.orig })
+		if not ok_mv then
+			return false, move_err
+		end
+		os.remove(m.info)
+		restored = restored + 1
 	end
 
 	-- idempotent: path already present means this restore already happened

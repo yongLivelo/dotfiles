@@ -7,7 +7,7 @@
 # quit and put back by <leader>ac in a fresh Neovim, also after a side chat with its own unsent
 # prompt in a Neovim that never restored (both come back), and that a :cd before quitting leaves
 # the other folder's saved chats alone, and that a chat another Neovim (which restored the same
-# folder too) saved meanwhile is kept.
+# folder too) saved meanwhile is kept, also when both quit at the same moment.
 # Needs the Neovim config with CodeCompanion and `opencode` installed.
 # usage: tests/codecompanion-chats.sh
 
@@ -181,13 +181,29 @@ table.insert(saved, { agent = "opencode", draft = "other nvim chat" })
 vim.fn.writefile({ vim.json.encode(saved) }, vim.env.RECORD)
 vim.cmd("qa!")
 LUA
-mkdir -p "$work/gone" "$work/reopen" "$work/sub" "$work/twin" "$work/state/nvim/codecompanion-chats"
+# restore here, change the unsent prompt, then quit while another Neovim is in the middle of saving
+# this folder (it holds the lock, then writes what it read before): both must end up in the record
+cat >"$work/lock.lua" <<'LUA'
+vim.notify = function() end
+vim.api.nvim_feedkeys(vim.keycode(" ac"), "mx", false)
+vim.wait(3000, function()
+  local chat = package.loaded["codecompanion"] and require("codecompanion").last_chat()
+  return chat and chat.ui.input:get_prompt() ~= ""
+end)
+local chat = require("codecompanion").last_chat()
+vim.api.nvim_buf_set_lines(chat.ui.input.bufnr, 0, -1, false, { "changed draft" })
+vim.fn.writefile({}, vim.env.QUITTING)
+vim.cmd("qa!")
+LUA
+mkdir -p "$work/gone" "$work/reopen" "$work/sub" "$work/twin" "$work/lock" "$work/state/nvim/codecompanion-chats"
 sub_record="$work/state/nvim/codecompanion-chats/$(printf %s "$work/sub" | tr '/' '%').json"
 echo '[{"agent":"opencode","visible":true,"draft":"sub draft"}]' >"$sub_record"
 twin_record="$work/state/nvim/codecompanion-chats/$(printf %s "$work/twin" | tr '/' '%').json"
 echo '[{"agent":"opencode","visible":true,"draft":"twin draft"}]' >"$twin_record"
 gone_record="$work/state/nvim/codecompanion-chats/$(printf %s "$work/gone" | tr '/' '%').json"
 echo '[{"agent":"opencode","sessionId":"ses_doesnotexist","title":"Gone","visible":true,"draft":"keep me"}]' >"$gone_record"
+lock_record="$work/state/nvim/codecompanion-chats/$(printf %s "$work/lock" | tr '/' '%').json"
+echo '[{"agent":"opencode","visible":true,"draft":"lock draft"}]' >"$lock_record"
 reopen_record="$work/state/nvim/codecompanion-chats/$(printf %s "$work/reopen" | tr '/' '%').json"
 echo '[{"agent":"opencode","sessionId":"ses_saved","title":"Saved","visible":true,"draft":"old draft"}]' >"$reopen_record"
 
@@ -202,6 +218,15 @@ SUB="$work/sub" timeout 60 env -u TMUX nvim --headless -c "luafile $work/cdquit.
 echo '[{"agent":"opencode","sessionId":"ses_doesnotexist","title":"Gone","visible":true,"draft":"keep me"}]' >"$gone_record"
 (cd "$work/gone" && OUT="$work/out4" timeout 60 env -u TMUX nvim --headless -c "luafile $work/listfail.lua" >/dev/null 2>&1)
 (cd "$work/twin" && RECORD="$twin_record" timeout 60 env -u TMUX nvim --headless -c "luafile $work/twin.lua" >/dev/null 2>&1)
+# the other Neovim is saving: it holds the lock and has read the record (before this one quits)
+mkdir "$lock_record.lock"
+other=$(sed 's/]$/,{"agent":"opencode","draft":"other quitter"}]/' "$lock_record")
+(cd "$work/lock" && QUITTING="$work/quitting" timeout 60 env -u TMUX nvim --headless -c "luafile $work/lock.lua" >/dev/null 2>&1) &
+for _ in $(seq 100); do [ -e "$work/quitting" ] && break; sleep 0.1; done
+sleep 0.3
+printf '%s\n' "$other" >"$lock_record"
+rmdir "$lock_record.lock"
+wait
 (cd "$work/reopen" && timeout 60 env -u TMUX nvim --headless -c "luafile $work/reopen.lua" >/dev/null 2>&1)
 mapfile -t gone <"$work/out3" 2>/dev/null
 mapfile -t listfail <"$work/out4" 2>/dev/null
@@ -235,6 +260,9 @@ check '[["ses_saved","new draft"]]' "$(python3 -c 'import json,sys; print(json.d
 
 check '["other nvim chat","twin draft"]' "$(python3 -c 'import json,sys; print(json.dumps(sorted(e.get("draft") for e in json.load(open(sys.argv[1]))), separators=(",", ":")))' "$twin_record" 2>/dev/null)" \
   'a chat another Neovim that restored the same folder saved meanwhile is kept on quit'
+
+check '["changed draft","other quitter"]' "$(python3 -c 'import json,sys; print(json.dumps(sorted(e.get("draft") for e in json.load(open(sys.argv[1]))), separators=(",", ":")))' "$lock_record" 2>/dev/null)" \
+  'two Neovims quitting at once: neither overwrites the chats the other saved'
 
 [ "$fails" = 0 ] && echo "ok: codecompanion chats"
 exit "$fails"

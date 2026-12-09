@@ -5,7 +5,8 @@
 # Claude-style "limit · resets 7pm (Asia/Manila)" error schedules "continue" a minute after 19:00,
 # checked against the clock a minute at a time (timers pause while the laptop sleeps); writing in the chat first cancels it; "7:30am" is read too,
 # and a reset with a date; Codex's "try again at 8:15 PM." (also with a date); agy's quota error, which
-# gives no time, retried in 30 min; any other error schedules nothing.
+# gives no time, retried in 30 min; any other error schedules nothing; a reset across a DST change
+# lands on the right hour.
 # Needs the Neovim config with CodeCompanion and `opencode` installed.
 # usage: tests/codecompanion-limit.sh
 
@@ -73,12 +74,19 @@ for i = count + 1, #notes do
   limit_notes = limit_notes + (tostring(notes[i]):find("usage limit") and 1 or 0)
 end
 table.insert(out, #timers .. " " .. limit_notes)
+-- 8: a reset across a DST change (the test runs in America/Los_Angeles; DST ends Nov 1, 2026),
+-- asked on Oct 31: 7pm on Nov 2 is 19:00 standard time, not 18:00
+local oct31 = real_time({ year = 2026, month = 10, day = 31, hour = 12, min = 0, sec = 0 })
+os.time = function(tt) return tt and real_time(tt) or oct31 end
+fail("You've hit your weekly limit · resets Nov 2, 7pm (America/Los_Angeles)")
+os.time = real_time
+table.insert(out, notes[#notes]:match("goes out at (.-) unless") or notes[#notes])
 vim.fn.writefile(out, vim.env.OUT)
 vim.cmd("qa!")
 LUA
 
 cd "$work/project" || exit 1
-XDG_STATE_HOME="$work/state" OUT="$work/out" timeout 60 env -u TMUX nvim --headless -c "luafile $work/t.lua" >/dev/null 2>&1
+TZ=America/Los_Angeles XDG_STATE_HOME="$work/state" OUT="$work/out" timeout 60 env -u TMUX nvim --headless -c "luafile $work/t.lua" >/dev/null 2>&1
 mapfile -t got <"$work/out" 2>/dev/null
 source "$repo/tests/lib.sh"
 check "19:01" "${got[0]:-}" 'resets 7pm: "continue" is announced for 19:01'
@@ -92,6 +100,7 @@ check "20:16" "${got[6]:-}" 'Codex: "try again at 8:15 PM." is read'
 check "15:46" "${got[7]:-}" 'Codex: "try again at <date> 3:45 PM." is read'
 check "true 1" "${got[8]:-}" 'agy: a quota error without a time is tried again in 30 min'
 check "0 0" "${got[9]:-}" 'any other error schedules nothing'
+check "Nov 02 19:01" "${got[10]:-}" 'a reset across a DST change is read in the right hour'
 
 [ "$fails" = 0 ] && echo "ok: codecompanion limit"
 exit "$fails"

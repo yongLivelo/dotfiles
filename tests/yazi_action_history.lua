@@ -401,5 +401,25 @@ M:undo()
 check("1", readf(work .. "/bulk/a1"), "bulk rename: undo puts a1 back")
 check("2", readf(work .. "/bulk/a2"), "bulk rename: undo puts a2 back")
 
+-- 15) a trash undo blocked by one path moves nothing, so a retry restores the copy trashed in that
+-- action, not an older trashed copy of the same path (which would then block every retry)
+local tinfo, tfiles = work .. "/xdg-data/Trash/info", work .. "/xdg-data/Trash/files"
+os.execute("rm -rf " .. work .. "/tr && mkdir -p " .. work .. "/tr " .. tinfo .. " " .. tfiles)
+local function trashed(name, path, date, body)
+  writef(tfiles .. "/" .. name, body)
+  writef(tinfo .. "/" .. name .. ".trashinfo", "[Trash Info]\nPath=" .. path .. "\nDeletionDate=" .. date .. "\n")
+end
+trashed("notes.txt", work .. "/tr/notes.txt", "2026-12-07T10:00:00", "MONDAY")
+trashed("notes.txt.2", work .. "/tr/notes.txt", "2026-12-08T10:00:01", "TUESDAY")
+trashed("a.txt", work .. "/tr/a.txt", "2026-12-08T10:00:00", "A")
+writef(work .. "/tr/a.txt", "NEW A") -- made again after the trash: in the way
+fresh_state({ { kind = "trash", paths = { work .. "/tr/notes.txt", work .. "/tr/a.txt" } } })
+M:undo()
+check(nil, readf(work .. "/tr/notes.txt"), "blocked trash undo: nothing restored")
+os.execute("rm -f " .. work .. "/tr/a.txt")
+M:undo()
+check("TUESDAY", readf(work .. "/tr/notes.txt"), "trash undo retry: the copy from that action")
+check("A", readf(work .. "/tr/a.txt"), "trash undo retry: the blocked path too")
+
 os.execute("rm -rf " .. work)
 if fails == 0 then print("ok: yazi action-history") else os.exit(1) end

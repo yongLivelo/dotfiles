@@ -1210,6 +1210,7 @@ local function limit_reset_in(text, now)
     return nil
   end
   local t = os.date("*t", now)
+  t.isdst = nil -- let os.time work out DST for the reset time, not copy today's (an hour off across a change)
   t.hour, t.min, t.sec = tonumber(h) % 12 + (ampm == "pm" and 12 or 0), tonumber(m) or 0, 0
   if not mon then
     local at = os.time(t)
@@ -1510,6 +1511,22 @@ local restored_file
 local function save_chats()
   local file = chats_file()
   local restored = restored_file == file
+  -- Neovims quitting together (tmux kill-session) must not each read the old record and write over
+  -- the other's: hold a lock folder from the read to the rename. One older than 1 s is left by a crash.
+  vim.fn.mkdir(vim.fs.dirname(file), "p")
+  local lock = file .. ".lock"
+  local locked = false
+  for _ = 1, 100 do
+    locked = vim.uv.fs_mkdir(lock, 448) == true
+    if locked then
+      break
+    end
+    vim.uv.sleep(10)
+  end
+  if not locked then
+    vim.uv.fs_rmdir(lock)
+    locked = vim.uv.fs_mkdir(lock, 448) == true
+  end
   -- the sessions of the chats open here: their entries are written fresh below
   local here = {}
   for _, chat in ipairs(open_chats()) do
@@ -1554,7 +1571,6 @@ local function save_chats()
   -- nothing to save: forget the record only if this Neovim reopened it (and the restore finished);
   -- a throwaway chat in a Neovim that never restored leaves the previous record alone
   if #saved > 0 or (restored and not pending) then
-    vim.fn.mkdir(vim.fs.dirname(file), "p")
     -- write aside, then rename: a write cut off (full disk, crash) must not leave a broken record
     local tmp = ("%s.tmp.%d"):format(file, vim.fn.getpid())
     if vim.fn.writefile({ vim.json.encode(saved) }, tmp) == 0 and vim.uv.fs_rename(tmp, file) then
@@ -1563,6 +1579,9 @@ local function save_chats()
     if tmp then
       vim.fn.delete(tmp)
     end
+  end
+  if locked then
+    vim.uv.fs_rmdir(lock)
   end
   local registry = require("codecompanion.interactions.shared.registry")
   for _, chat in ipairs(open_chats()) do

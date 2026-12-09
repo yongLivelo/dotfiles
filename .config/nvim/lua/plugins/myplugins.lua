@@ -238,7 +238,12 @@ return {
   {
     "obsidian-nvim/obsidian.nvim",
     version = "*", -- use latest release, remove to use latest commit
-    lazy = false,
+    -- only for notes in the vault (or its keys and :Obsidian): loading it in every Neovim cost ~26 ms
+    event = {
+      "BufReadPre " .. vim.fn.expand("~") .. "/vaults/personal/*.md",
+      "BufNewFile " .. vim.fn.expand("~") .. "/vaults/personal/*.md",
+    },
+    cmd = "Obsidian",
     ---@module 'obsidian'
     ---@type obsidian.config
     opts = {
