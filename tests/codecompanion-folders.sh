@@ -1,0 +1,47 @@
+#!/bin/bash
+
+# `@folder/` in the CodeCompanion prompt (attach_folders in .config/nvim/lua/plugins/codecompanion.lua):
+# on send, a folder link attaches every text file under it (subfolders too, binaries left out) and
+# becomes the folder's path; a folder over the size cap attaches nothing and keeps its link.
+# Runs the attach step in headless Neovim, no agent involved. Needs the Neovim config with
+# CodeCompanion installed.
+# usage: tests/codecompanion-folders.sh
+
+set -u
+repo=$(dirname -- "$(readlink -f -- "$0")")/..
+work=$(mktemp -d "${TMPDIR:-/tmp}/cc-folders-test.XXXXXX") || exit 1
+trap 'rm -rf -- "$work"' EXIT
+mkdir -p "$work/project/src/sub" "$work/project/big" "$work/state"
+echo 'print("a")' >"$work/project/src/a.lua"
+echo 'nested' >"$work/project/src/sub/b.txt"
+printf 'bin\0ary' >"$work/project/src/blob.dat"
+head -c 500000 /dev/zero | tr '\0' x >"$work/project/big/huge.txt"
+
+cat >"$work/t.lua" <<'LUA'
+vim.notify = function() end
+vim.cmd("CodeCompanionChat adapter=opencode")
+local chat = require("codecompanion").last_chat()
+local message = { role = "user", content = "look at [@src/](src/) and [@big/](big/) please" }
+require("codecompanion.interactions.chat.helpers.context_paths").attach({ chat = chat, message = message })
+local attached = {}
+for _, m in ipairs(chat.messages) do
+  local path = m.context and m.context.path
+  if path then
+    table.insert(attached, vim.fn.fnamemodify(path, ":."))
+  end
+end
+table.sort(attached)
+vim.fn.writefile({ message.content, table.concat(attached, ",") }, vim.env.OUT)
+vim.cmd("qa!")
+LUA
+
+# its own state and folder, and no $TMUX, so the throwaway chat never reaches your saved chats or workmux
+cd "$work/project" || exit 1
+XDG_STATE_HOME="$work/state" OUT="$work/out" timeout 60 env -u TMUX nvim --headless -c "luafile $work/t.lua" >/dev/null 2>&1
+mapfile -t got <"$work/out" 2>/dev/null
+source "$repo/tests/lib.sh"
+check "look at src/ and [@big/](big/) please" "${got[0]:-}" 'the attached folder becomes its path, the refused one keeps its link'
+check "src/a.lua,src/sub/b.txt" "${got[1]:-}" 'every text file under the folder is attached, subfolders included, the binary left out'
+
+[ "$fails" = 0 ] && echo "ok: codecompanion folders"
+exit "$fails"

@@ -1,6 +1,6 @@
--- blink.cmp source for the CodeCompanion prompt: `@` completes files under the cwd (fd, so
--- .gitignore is respected) and inserts `[@path](path)`, which CodeCompanion attaches to the
--- message when it is sent, so every agent gets the file content.
+-- blink.cmp source for the CodeCompanion prompt: `@` completes files and folders under the cwd (fd,
+-- so .gitignore is respected) and inserts `[@path](path)`. On send, a file link attaches the file and
+-- a folder link every file under it (attach_folders in plugins/codecompanion.lua).
 local Source = {}
 
 local cache = { cwd = nil, at = 0, files = {} }
@@ -11,7 +11,8 @@ local function list_files(on_done)
     return on_done(cache.files)
   end
   -- capped: building a menu entry per file runs on the main loop (~4 s for the 400k files under ~)
-  local cmd = { "fd", "--type", "f", "--hidden", "--exclude", ".git", "--max-results", "10000" }
+  -- folders come out with a trailing "/"
+  local cmd = { "fd", "--type", "f", "--type", "d", "--hidden", "--exclude", ".git", "--max-results", "10000" }
   vim.system(cmd, { cwd = cwd, text = true }, function(res)
     local files = res.code == 0 and vim.split(res.stdout, "\n", { trimempty = true }) or {}
     cache = { cwd = cwd, at = vim.uv.now(), files = files }
@@ -50,7 +51,7 @@ function Source:get_completions(ctx, callback)
       table.insert(items, {
         label = "@" .. file,
         filterText = file,
-        kind = vim.lsp.protocol.CompletionItemKind.File,
+        kind = vim.lsp.protocol.CompletionItemKind[file:sub(-1) == "/" and "Folder" or "File"],
         -- markdown links can't hold a bare space or bracket, so such paths go in <>
         textEdit = {
           newText = ("[@%s](%s)"):format(file, file:find("[%s()<>]") and "<" .. file .. ">" or file),

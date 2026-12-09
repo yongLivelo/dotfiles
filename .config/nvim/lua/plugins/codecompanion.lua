@@ -1253,6 +1253,56 @@ local function esc_interrupt(chat)
   vim.notify("Press Esc again to stop " .. chat.adapter.formatted_name, vim.log.levels.INFO)
 end
 
+-- A `[@dir/](dir/)` link from `@` completion (lua/ai_chat_files.lua) attaches every file under that
+-- folder, as a file link attaches the file (CodeCompanion itself only does files). fd skips what
+-- .gitignore skips; binary files are left out. CodeCompanion checks the message size before it
+-- attaches, so a folder over the cap is refused instead and the link stays as its path.
+local FOLDER_MAX_BYTES = 400 * 1024 -- ~100k tokens
+local function attach_folders(chat, message)
+  local file_cmd = require("codecompanion.interactions.shared.slash_commands.file")
+  local function attach(dir)
+    local res = vim.system({ "fd", "--type", "f", "--hidden", "--exclude", ".git", ".", dir }, { text = true }):wait()
+    if res.code ~= 0 then
+      return vim.notify("Couldn't list " .. dir, vim.log.levels.WARN)
+    end
+    local paths, total = {}, 0
+    for _, path in ipairs(vim.split(res.stdout, "\n", { trimempty = true })) do
+      local f = io.open(path, "rb")
+      local head = f and f:read(8000) or ""
+      if f then
+        f:close()
+      end
+      if not head:find("\0", 1, true) then -- a NUL byte: binary, as git decides
+        total = total + (vim.uv.fs_stat(path) or { size = 0 }).size
+        table.insert(paths, path)
+      end
+    end
+    if total > FOLDER_MAX_BYTES then
+      return vim.notify(
+        ("%s not attached: %d files, %d KB (over %d KB). Link smaller folders or single files"):format(
+          dir,
+          #paths,
+          total / 1024,
+          FOLDER_MAX_BYTES / 1024
+        ),
+        vim.log.levels.WARN
+      )
+    end
+    local cmd =
+      file_cmd.new({ Chat = chat, config = require("codecompanion.config").interactions.chat.slash_commands.file })
+    local added = 0
+    for _, path in ipairs(paths) do
+      added = added + (cmd:output({ path = vim.fs.abspath(path) }, { silent = true }) and 1 or 0)
+    end
+    vim.notify(("Added %d files from %s to the chat"):format(added, dir))
+    return dir
+  end
+  -- the link as completion inserts it; a path with spaces comes wrapped in <>
+  message.content = message.content:gsub("%[@[^%]]-%]%(<?([^()<>]-/)>?%)", function(dir)
+    return vim.fn.isdirectory(dir) == 1 and attach(dir) or nil
+  end)
+end
+
 -- Every chat creates an empty session as soon as it connects (the agent drops it again when the chat
 -- closes). Hide sessions that are open in any chat from the pickers, and when `/resume` (only allowed
 -- before the first message) loads another session, delete the chat's empty one, so resuming just switches.
@@ -1332,6 +1382,12 @@ local function patch_connection()
       show_queue(self)
       return result
     end
+  end
+  local ContextPaths = require("codecompanion.interactions.chat.helpers.context_paths")
+  local attach_links = ContextPaths.attach
+  function ContextPaths.attach(opts)
+    attach_links(opts)
+    attach_folders(opts.chat, opts.message)
   end
   local submit = Chat.submit
   function Chat:submit(...)
