@@ -134,7 +134,10 @@ encode() { # <input> <output> <format> [ffmpeg args...]
     failed=1
     return
   fi
-  if mv -f -- "$part" "$out"; then
+  # in place, replace the original; else ln refuses a file that appeared at $out during the encode
+  # (choose_output checked minutes ago), so a master exported meanwhile is never overwritten
+  if { [ "$out" = "$f" ] && mv -f -- "$part" "$out"; } ||
+    { [ "$out" != "$f" ] && ln -- "$part" "$out" && rm -f -- "$part"; }; then
     trap - EXIT INT TERM
     written["$out"]=1
     [ -z "$mode" ] || chmod "$mode" -- "$out" || failed=1

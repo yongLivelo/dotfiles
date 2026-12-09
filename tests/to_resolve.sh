@@ -3,8 +3,9 @@
 # to_resolve round trip: mp4 (h264+aac) -> mov (h264 copy + pcm_s16le), any non-PCM audio
 # (AAC, Opus, MP3) converted, PCM-only files skipped, AV1/VP9 video -> mkv,
 # idempotent skip, -d delete, TypeScript .ts skipped, a failed conversion exits non-zero, an
-# existing file never replaced by an output, data tracks never lost from an original (timecode
-# rebuilt), chapters of an audio file or cover art, and only real leftover .part files cleaned up.
+# existing file never replaced by an output (not even one that appears during the encode), data
+# tracks never lost from an original (timecode rebuilt), chapters of an audio file or cover art, and
+# only real leftover .part files cleaned up.
 # usage: tests/to_resolve.sh
 
 set -u
@@ -390,6 +391,22 @@ printf x >"$work/parts/clip.mov.part.$dead"
 check yes "$(present "$work/parts/Lecture.Part.2.mov")" 'a video with .Part.2 in its name is kept'
 check yes "$(present "$work/parts/notes.part.1.txt")" 'any other file with .part.1 in its name is kept'
 check no "$(present "$work/parts/clip.mov.part.$dead")" 'a leftover part of a killed run is removed'
+
+# a file that appears at the output name while the encode runs (a Resolve export) is never replaced,
+# and -d keeps the source then: an ffmpeg shim writes "export.mov" just before it finishes
+mkdir -p "$work/race" "$work/shim"
+real_ffmpeg=$(command -v ffmpeg)
+cat >"$work/shim/ffmpeg" <<EOF
+#!/bin/bash
+"$real_ffmpeg" "\$@" || exit
+case \${!#} in *.part.[0-9]*) out=\${!#}; printf master >"\${out%.part.*}" ;; esac
+EOF
+chmod +x "$work/shim/ffmpeg"
+(cd "$work/race" && clip export.mp4 && PATH="$work/shim:$PATH" "$repo/.local/bin/to_resolve" -d >/dev/null 2>&1)
+check 1 "$?" 'an output that appeared during the encode exits non-zero'
+check master "$(cat "$work/race/export.mov")" 'a file that appeared during the encode is not replaced'
+check yes "$(present "$work/race/export.mp4")" '-d keeps the source when its output could not be written'
+check "" "$(cd "$work/race" && ls ./*.part.* 2>/dev/null)" 'no .part left after a refused output'
 
 [ "$fails" = 0 ] && echo "ok: to_resolve"
 exit "$fails"
