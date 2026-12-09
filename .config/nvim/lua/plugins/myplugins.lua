@@ -290,7 +290,6 @@ return {
   {
     "stevearc/overseer.nvim",
     keys = {
-      { "<leader>or", "<cmd>OverseerRun<cr>", desc = "Run task" },
       { "<leader>ol", "<cmd>OverseerRestartLast<cr>", desc = "Restart last task" },
     },
     -- LazyVim's overseer extra already calls overseer.setup(); only add the custom command here.

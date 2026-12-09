@@ -43,6 +43,23 @@ end)
 
 local M = {}
 
+-- The clipboard commands of each display server: copy (sh, file URIs as "$@"), paste of file URIs,
+-- the list of offered types, and an image of type "$1" to stdout.
+local BACKENDS = {
+	wayland = {
+		copy = [[printf '%s\r\n' "$@" | wl-copy -t text/uri-list]],
+		paste = { "wl-paste", { "-t", "text/uri-list" } },
+		types = { "wl-paste", { "--list-types" } },
+		image = [[wl-paste -t "$1"]],
+	},
+	x11 = {
+		copy = [[printf '%s\r\n' "$@" | xclip -i -selection clipboard -t text/uri-list]],
+		paste = { "xclip", { "-o", "-selection", "clipboard", "-t", "text/uri-list" } },
+		types = { "xclip", { "-selection", "clipboard", "-t", "TARGETS", "-o" } },
+		image = [[xclip -o -selection clipboard -t "$1"]],
+	},
+}
+
 ---@param job ClipboardJob
 ---@return nil
 function M:entry(job)
@@ -69,18 +86,12 @@ function M:copy()
 		return self:notify_error("No files to copy")
 	end
 
-	local cmd, err = self:copy_linux_cmd()
-	if err == "Unknown display server" then
+	local backend = BACKENDS[display_server]
+	if not backend then
 		return ya.dbg("Clipboard", "Unknown display server detected") -- no clipboard to copy to
 	end
-	if err then
-		ya.err("Clipboard", "Copy failed", err)
-		return self:notify_error("Copy failed: " .. err)
-	end
 
-	ya.dbg("Clipboard", "cmd", cmd)
-
-	local sh_args = { "-c", cmd, "--" }
+	local sh_args = { "-c", backend.copy, "--" }
 	for _, p in ipairs(paths) do
 		table.insert(sh_args, self:path_to_file_uri(p))
 	end
@@ -99,18 +110,6 @@ function M:copy()
 	local _, err = self:run_command("sh", sh_args, run_opts)
 	if err then
 		return self:notify_error(err)
-	end
-end
-
----@return string? cmd
----@return string? err
-function M:copy_linux_cmd()
-	if self:linux_display_server() == "x11" then
-		return self:copy_x11_cmd()
-	elseif self:linux_display_server() == "wayland" then
-		return self:copy_wayland_cmd()
-	else
-		return nil, "Unknown display server"
 	end
 end
 
@@ -180,18 +179,6 @@ function M:run_command(program, args, opts)
 		ya.err("Clipboard", program .. " failed", status and status.code, output.stdout, output.stderr)
 	end
 	return nil, "Run command failed: " .. program .. " exited with code " .. tostring(status and status.code)
-end
-
----@return string? cmd
----@return string? err
-function M:copy_x11_cmd()
-	return [[printf '%s\r\n' "$@" | xclip -i -selection clipboard -t text/uri-list]], nil
-end
-
----@return string? cmd
----@return string? err
-function M:copy_wayland_cmd()
-	return [[printf '%s\r\n' "$@" | wl-copy -t text/uri-list]], nil
 end
 
 ---@return nil
@@ -451,36 +438,11 @@ end
 ---@return string[]? paths
 ---@return string? err
 function M:paste_linux()
-	if self:linux_display_server() == "x11" then
-		return self:paste_x11()
-	elseif self:linux_display_server() == "wayland" then
-		return self:paste_wayland()
-	else
+	local backend = BACKENDS[self:linux_display_server()]
+	if not backend then
 		return nil, "Unknown display server"
 	end
-end
-
----@return string[]? paths
----@return string? err
-function M:paste_x11()
-	local output, err = self:run_command(
-		"xclip",
-		{ "-o", "-selection", "clipboard", "-t", "text/uri-list" },
-		{ allow_failure = true }
-	)
-	if err then
-		return nil, err
-	end
-	if not (output and output.status.success) then
-		return {}, nil
-	end
-	return self:parse_uri_list(output.stdout), nil
-end
-
----@return string[]? paths
----@return string? err
-function M:paste_wayland()
-	local output, err = self:run_command("wl-paste", { "-t", "text/uri-list" }, { allow_failure = true })
+	local output, err = self:run_command(backend.paste[1], backend.paste[2], { allow_failure = true })
 	if err then
 		return nil, err
 	end
@@ -549,24 +511,13 @@ end
 ---@return string? ext
 function M:detect_clipboard_image()
 	local ds = self:linux_display_server()
-	if ds == "wayland" then
-		local out = self:run_command("wl-paste", { "--list-types" }, { allow_failure = true })
+	local backend = BACKENDS[ds]
+	if backend then
+		local out = self:run_command(backend.types[1], backend.types[2], { allow_failure = true })
 		if out and out.status and out.status.success then
 			local mime, ext = self:match_image_mime(out.stdout or "")
 			if mime then
-				return "wayland", mime, ext
-			end
-		end
-	elseif ds == "x11" then
-		local out = self:run_command(
-			"xclip",
-			{ "-selection", "clipboard", "-t", "TARGETS", "-o" },
-			{ allow_failure = true }
-		)
-		if out and out.status and out.status.success then
-			local mime, ext = self:match_image_mime(out.stdout or "")
-			if mime then
-				return "x11", mime, ext
+				return ds, mime, ext
 			end
 		end
 	end
@@ -579,17 +530,12 @@ end
 ---@return boolean ok
 ---@return string? err
 function M:save_clipboard_image(backend, mime, dest)
-	local cmd_str, args
-	if backend == "wayland" then
-		cmd_str = NEW_PATH_ONLY .. [[wl-paste -t "$1" > "$2" || { rm -f -- "$2"; exit 1; }]]
-		args = { "-c", cmd_str, "--", mime, dest }
-	elseif backend == "x11" then
-		cmd_str = NEW_PATH_ONLY .. [[xclip -o -selection clipboard -t "$1" > "$2" || { rm -f -- "$2"; exit 1; }]]
-		args = { "-c", cmd_str, "--", mime, dest }
-	else
+	local b = BACKENDS[backend]
+	if not b then
 		return false, "Unsupported image paste backend"
 	end
-	local _, err = self:run_command("sh", args)
+	local cmd_str = NEW_PATH_ONLY .. b.image .. [[ > "$2" || { rm -f -- "$2"; exit 1; }]]
+	local _, err = self:run_command("sh", { "-c", cmd_str, "--", mime, dest })
 	return err == nil, err
 end
 
