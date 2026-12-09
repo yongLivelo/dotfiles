@@ -43,7 +43,7 @@ url = "https://mcp.context7.com/mcp"
 
 [mcp_servers.playwright]
 command = "npx"
-args = ["-y", "@playwright/mcp@latest"]
+args = ["-y", "@playwright/mcp@0.0.86"]
 
 [mcp_servers.davinci-resolve]
 command = "sh"

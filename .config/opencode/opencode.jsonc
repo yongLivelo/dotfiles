@@ -8,7 +8,7 @@
   // Same three MCP servers as the other agents; sh expands $HOME for Resolve's venv (see README).
   "mcp": {
     "context7": { "type": "remote", "url": "https://mcp.context7.com/mcp" },
-    "playwright": { "type": "local", "command": ["npx", "-y", "@playwright/mcp@latest"] },
+    "playwright": { "type": "local", "command": ["npx", "-y", "@playwright/mcp@0.0.86"] },
     "davinci-resolve": {
       "type": "local",
       "command": [

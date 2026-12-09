@@ -155,9 +155,10 @@ git -C ~/dotfiles diff
 
 # 5. MCP: Resolve's Python env in ~/.local/share/davinci-resolve-mcp (writes no agent configs),
 #    then the servers for Claude, which keeps them in ~/.claude.json (not in the repo)
+#    (Playwright MCP is pinned to one version in all four configs; bump it in all four on purpose)
 npx davinci-resolve-mcp setup --clients manual --update-policy never
 claude mcp add -s user -t http context7 https://mcp.context7.com/mcp
-claude mcp add -s user playwright -- npx -y @playwright/mcp@latest
+claude mcp add -s user playwright -- npx -y @playwright/mcp@0.0.86
 claude mcp add -s user davinci-resolve -e RESOLVE_SCRIPT_API=/opt/resolve/Developer/Scripting \
   -e RESOLVE_SCRIPT_LIB=/opt/resolve/libs/Fusion/fusionscript.so -e PYTHONPATH=/opt/resolve/Developer/Scripting/Modules \
   -- sh -c 'exec "$HOME/.local/share/davinci-resolve-mcp/venv/bin/python" "$HOME/.local/share/davinci-resolve-mcp/src/server.py"'

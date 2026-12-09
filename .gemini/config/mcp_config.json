@@ -20,7 +20,7 @@
     "playwright": {
       "args": [
         "-y",
-        "@playwright/mcp@latest"
+        "@playwright/mcp@0.0.86"
       ],
       "command": "npx",
       "disabled": false
