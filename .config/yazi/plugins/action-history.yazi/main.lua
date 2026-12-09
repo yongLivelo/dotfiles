@@ -850,20 +850,18 @@ function M:setup()
 		end
 	end)
 
+	-- the body is an Iterator (userdata, not a table) of from -> to Urls: only pairs() reads it
 	ps.sub("bulk-rename", function(body)
-		local changes = body and (body.changes or body)
-		if type(changes) == "table" then
-			local list = {}
-			for from, to in pairs(changes) do
-				table.insert(list, { from = tostring(from), to = tostring(to) })
-			end
-			-- deterministic order: handle chains/swaps predictably and idempotently
-			table.sort(list, function(a, b)
-				return a.from < b.from
-			end)
-			if #list > 0 then
-				push_undo(self, { kind = "rename", items = list })
-			end
+		local list = {}
+		for from, to in pairs(body) do
+			table.insert(list, { from = tostring(from), to = tostring(to) })
+		end
+		-- deterministic order: handle chains/swaps predictably and idempotently
+		table.sort(list, function(a, b)
+			return a.from < b.from
+		end)
+		if #list > 0 then
+			push_undo(self, { kind = "rename", items = list })
 		end
 	end)
 end

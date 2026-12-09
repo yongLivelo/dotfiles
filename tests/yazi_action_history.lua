@@ -25,7 +25,8 @@ local calls, notes = {}, {}
 local gio_refuses = false
 local fake = { ["trash-undo"] = "restored: some other file", ["trash-redo"] = "trashed: some other file" }
 
-_G.ps = { sub = function() end }
+local subs = {}
+_G.ps = { sub = function(kind, fn) subs[kind] = fn end }
 _G.cx = { active = { current = { cwd = work } } }
 _G.Url = function(p) return { path = p, spec = { is_regular = true, is_search = false } } end
 _G.ya = {
@@ -383,6 +384,22 @@ fresh_state({}, {
 M:redo()
 M:redo()
 check("R", readf(work .. "/stale/new"), "gone redo entry: the one below it is redone next")
+
+-- 12) a bulk rename is recorded and undone; yazi sends it as an Iterator userdata that only
+-- pairs() can read (indexing it fails), faked here with a table that errors on any key
+os.execute("rm -rf " .. work .. "/bulk && mkdir -p " .. work .. "/bulk")
+writef(work .. "/bulk/b1", "1")
+writef(work .. "/bulk/b2", "2")
+fresh_state({}, {})
+M.setup(_G.plugin_state)
+local changes = { [work .. "/bulk/a1"] = work .. "/bulk/b1", [work .. "/bulk/a2"] = work .. "/bulk/b2" }
+subs["bulk-rename"](setmetatable({}, {
+  __pairs = function() return next, changes, nil end,
+  __index = function(_, k) error("attempt to index userdata (" .. tostring(k) .. ")") end,
+}))
+M:undo()
+check("1", readf(work .. "/bulk/a1"), "bulk rename: undo puts a1 back")
+check("2", readf(work .. "/bulk/a2"), "bulk rename: undo puts a2 back")
 
 os.execute("rm -rf " .. work)
 if fails == 0 then print("ok: yazi action-history") else os.exit(1) end
