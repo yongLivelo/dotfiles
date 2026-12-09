@@ -5,7 +5,8 @@
 # tab (:CodeCompanionZoom in and out), a saved session the agent no longer has (skipped without an
 # error, its draft kept; still loaded when the session listing fails), and an unsent prompt saved on
 # quit and put back by <leader>ac in a fresh Neovim, also after a side chat with its own unsent
-# prompt in a Neovim that never restored (both come back).
+# prompt in a Neovim that never restored (both come back), and that a :cd before quitting leaves
+# the other folder's saved chats alone.
 # Needs the Neovim config with CodeCompanion and `opencode` installed.
 # usage: tests/codecompanion-chats.sh
 
@@ -153,7 +154,21 @@ conn.session_id, conn._loaded_session = "ses_saved", true
 vim.api.nvim_buf_set_lines(chat.ui.input.bufnr, 0, -1, false, { "new draft" })
 vim.cmd("qa!")
 LUA
-mkdir -p "$work/gone" "$work/reopen" "$work/state/nvim/codecompanion-chats"
+# restore here, then :cd into a folder with its own saved chats and quit: that folder's record must
+# keep its chats (this Neovim restored another folder's record, not that one)
+cat >"$work/cdquit.lua" <<'LUA'
+vim.notify = function() end
+vim.api.nvim_feedkeys(vim.keycode(" ac"), "mx", false)
+vim.wait(3000, function()
+  local chat = package.loaded["codecompanion"] and require("codecompanion").last_chat()
+  return chat and chat.ui.input:get_prompt() ~= ""
+end)
+vim.cmd("cd " .. vim.fn.fnameescape(vim.env.SUB))
+vim.cmd("qa!")
+LUA
+mkdir -p "$work/gone" "$work/reopen" "$work/sub" "$work/state/nvim/codecompanion-chats"
+sub_record="$work/state/nvim/codecompanion-chats/$(printf %s "$work/sub" | tr '/' '%').json"
+echo '[{"agent":"opencode","visible":true,"draft":"sub draft"}]' >"$sub_record"
 gone_record="$work/state/nvim/codecompanion-chats/$(printf %s "$work/gone" | tr '/' '%').json"
 echo '[{"agent":"opencode","sessionId":"ses_doesnotexist","title":"Gone","visible":true,"draft":"keep me"}]' >"$gone_record"
 reopen_record="$work/state/nvim/codecompanion-chats/$(printf %s "$work/reopen" | tr '/' '%').json"
@@ -165,6 +180,7 @@ export XDG_STATE_HOME="$work/state"
 OUT="$work/out" timeout 60 env -u TMUX nvim --headless -c "luafile $work/switch.lua" >/dev/null 2>&1
 timeout 60 env -u TMUX nvim --headless -c "luafile $work/throwaway.lua" >/dev/null 2>&1
 OUT="$work/out2" timeout 60 env -u TMUX nvim --headless -c "luafile $work/restore.lua" >/dev/null 2>&1
+SUB="$work/sub" timeout 60 env -u TMUX nvim --headless -c "luafile $work/cdquit.lua" >/dev/null 2>&1
 (cd "$work/gone" && OUT="$work/out3" timeout 60 env -u TMUX nvim --headless -c "luafile $work/vanished.lua" >/dev/null 2>&1)
 echo '[{"agent":"opencode","sessionId":"ses_doesnotexist","title":"Gone","visible":true,"draft":"keep me"}]' >"$gone_record"
 (cd "$work/gone" && OUT="$work/out4" timeout 60 env -u TMUX nvim --headless -c "luafile $work/listfail.lua" >/dev/null 2>&1)
@@ -186,6 +202,11 @@ check "[]" "${got[8]:-}" 'closing the other chat removes the bar'
 check "half-written|question;side question" "${again[0]:-}" \
   'both unsent prompts are back after a restart: the saved one, and the side chat one from a Neovim that never restored'
 check "1" "${again[1]:-}" 'a restored chat is shown'
+
+case $(cat "$sub_record" 2>/dev/null) in
+*'"sub draft"'*) check yes yes ':cd then quit keeps the other folder'"'"'s saved chats' ;;
+*) check yes no ':cd then quit keeps the other folder'"'"'s saved chats' ;;
+esac
 
 check "0" "${gone[0]:-}" 'a vanished saved session gives no error'
 check "keep me" "${gone[1]:-}" 'its unsent prompt is still put back'

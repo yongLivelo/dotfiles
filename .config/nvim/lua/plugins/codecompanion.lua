@@ -1445,7 +1445,12 @@ local function read_chats()
 end
 
 local restoring = {}
+-- the record this Neovim reopened: only that one may be replaced on quit (after a :cd, the new
+-- folder's record holds chats this Neovim never saw)
+local restored_file
 local function save_chats()
+  local file = chats_file()
+  local restored = restored_file == file
   -- the sessions of the chats open here: their entries are written fresh below
   local here = {}
   for _, chat in ipairs(open_chats()) do
@@ -1459,7 +1464,7 @@ local function save_chats()
   -- logged out), and all of them when it restored nothing, so a side chat opened before <leader>ac
   -- doesn't drop the others and their drafts
   local saved = vim.tbl_filter(function(entry)
-    return (not next(restoring) or not agent_available(entry.agent)) and not here[entry.sessionId or ""]
+    return (not restored or not agent_available(entry.agent)) and not here[entry.sessionId or ""]
   end, read_chats())
   local pending = false
   for _, chat in ipairs(open_chats()) do
@@ -1489,8 +1494,7 @@ local function save_chats()
   end
   -- nothing to save: forget the record only if this Neovim reopened it (and the restore finished);
   -- a throwaway chat in a Neovim that never restored leaves the previous record alone
-  if #saved > 0 or (next(restoring) and not pending) then
-    local file = chats_file()
+  if #saved > 0 or (restored and not pending) then
     vim.fn.mkdir(vim.fs.dirname(file), "p")
     vim.fn.writefile({ vim.json.encode(saved) }, file)
   end
@@ -1534,6 +1538,7 @@ local function restore_chats(open_default)
     local key = entry.sessionId or ("draft:%s:%s"):format(entry.agent, entry.draft)
     if agent and agent_available(agent.name) and not open[entry.sessionId or ""] and not restoring[key] then
       restoring[key] = true
+      restored_file = chats_file()
       if entry.sessionId then
         loading = loading + 1
         local chat

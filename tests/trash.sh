@@ -61,15 +61,19 @@ check yes "$(present "$trash/files/old.txt")" 'redo moved it to trash'
 check no "$(present "$src/a b.txt")" 'redo re-trashes the four'
 check yes "$(present "$trash/files/a b.txt")" 'redo file landed in trash'
 
-# a stale batch must be pruned, not block the redo behind it
+# a stale batch (its files moved away) is pruned and the redo stops there: the older batch's files
+# may have been back in use for days
 ln -s "$work/gone" "$src/link"
 printf '%s\n' "$src/link" >"$state/batch.1795171997000000001.aaaaaa"
 printf '%s\n' "$work/missing" >"$state/batch.1795171997000000002.bbbbbb"
 touch -d '2020-01-01 00:00:01' "$state/batch.1795171997000000001.aaaaaa"
 touch -d '2020-01-01 00:00:02' "$state/batch.1795171997000000002.bbbbbb"
-out=$("$repo/.local/bin/trash-redo")
-check no "$(present "$src/link")" 'dangling symlink re-trashed'
+"$repo/.local/bin/trash-redo" >/dev/null
+check 1 "$?" 'stale batch: redo exits 1'
 check no "$(present "$state/batch.1795171997000000002.bbbbbb")" 'stale batch pruned'
+check yes "$(present "$src/link")" 'older batch left alone'
+out=$("$repo/.local/bin/trash-redo")
+check no "$(present "$src/link")" 'next redo re-trashes the dangling symlink'
 check no "$(present "$state/batch.1795171997000000001.aaaaaa")" 'symlink batch consumed'
 case $out in *"trashed: $src/link"*) ;; *) echo "FAIL: redo output: $out"; fails=$((fails + 1)) ;; esac
 

@@ -242,6 +242,14 @@ M:undo()
 M:redo()
 check("trash-undo", table.concat(calls, " "), "blocked fallback undo: nothing to redo")
 fake["trash-undo"] = "restored: some other file"
+-- trash-redo dropped a batch whose files are gone: U again must not run it (it would reach an older batch)
+fake["trash-redo"] = { stdout = "nothing to redo: the restored files are gone (batch dropped)", code = 1 }
+fresh_state({}, {})
+M:undo()
+M:redo()
+M:redo()
+check("trash-undo trash-redo", table.concat(calls, " "), "gone fallback batch: U again does not run trash-redo")
+fake["trash-redo"] = "trashed: some other file"
 
 -- 10) two yazi windows share one history: a change in one never drops the other's entries
 fresh_state({}, {})

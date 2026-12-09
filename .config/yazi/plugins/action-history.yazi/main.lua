@@ -944,6 +944,9 @@ function M:redo()
 	if ok then
 		push_undo_sync(entry, false)
 		notify("info", msg)
+	elseif entry.kind == "trash" and #(entry.paths or {}) == 0 and tostring(msg):find("^nothing to redo") then
+		-- trash-redo dropped that batch (its files are gone): a retry would reach an older batch
+		notify("warn", msg)
 	else
 		push_redo_sync(entry)
 		notify("error", msg)
