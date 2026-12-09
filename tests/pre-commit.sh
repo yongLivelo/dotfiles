@@ -1,5 +1,6 @@
 #!/bin/bash
-# pre-commit hook should syntax-check staged fish/shell scripts in config dirs.
+# pre-commit hook should syntax-check staged fish/shell scripts in config dirs and refuse secret
+# files at any depth.
 set -u
 repo=$(dirname -- "$(readlink -f -- "$0")")/..
 work=$(mktemp -d "${TMPDIR:-/tmp}/precommit-test.XXXXXX") || exit 1
@@ -62,6 +63,22 @@ git mv notes.txt prod.env
 git commit -m bad >/dev/null 2>&1
 status=$?
 check 1 "$status" 'file renamed to .env is rejected'
+
+# secrets are refused at any depth: this repo mirrors $HOME, so a key sits at .ssh/id_ed25519
+for secret in .ssh/id_ed25519 .config/app/.env.local; do
+  git reset -q
+  mkdir -p "${secret%/*}"
+  echo secret >"$secret"
+  git add "$secret"
+  git commit -m bad >/dev/null 2>&1
+  check 1 "$?" "nested secret is rejected: $secret"
+done
+# ...while a normal file beside them still goes in
+git reset -q
+echo 'Host *' >.ssh/config
+git add .ssh/config
+git commit -m ok >/dev/null 2>&1
+check 0 "$?" 'a normal file in .ssh is committed'
 
 [ "$fails" = 0 ] && echo "ok: pre-commit hook"
 exit "$fails"

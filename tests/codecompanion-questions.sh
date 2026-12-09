@@ -12,6 +12,7 @@ set -u
 repo=$(dirname -- "$(readlink -f -- "$0")")/..
 work=$(mktemp -d "${TMPDIR:-/tmp}/cc-questions-test.XXXXXX") || exit 1
 trap 'rm -rf -- "$work"' EXIT
+mkdir -p "$work/project" "$work/state"
 
 cat >"$work/t.lua" <<'LUA'
 require("codecompanion") -- loads the plugin and its patches
@@ -73,8 +74,10 @@ vim.fn.writefile({ out.order, out.full, out.own, out.cancel }, vim.env.OUT)
 vim.cmd("qa!")
 LUA
 
-# no $TMUX, so the test never sets the real workmux window status
-OUT="$work/out" timeout 60 env -u TMUX nvim --headless -c "luafile $work/t.lua" >/dev/null 2>&1
+# its own state and folder, and no $TMUX: quitting runs the chat saving (CodeCompanion is loaded),
+# which must never touch your saved chats, nor the real workmux window status
+cd "$work/project" || exit 1
+XDG_STATE_HOME="$work/state" OUT="$work/out" timeout 60 env -u TMUX nvim --headless -c "luafile $work/t.lua" >/dev/null 2>&1
 mapfile -t got <"$work/out" 2>/dev/null
 source "$repo/tests/lib.sh"
 check "Color,How,How,Pick,Pick,Pick" "${got[0]:-}" 'fields asked in natural order, a non-number asked again'

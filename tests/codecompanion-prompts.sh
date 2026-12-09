@@ -10,6 +10,7 @@ set -u
 repo=$(dirname -- "$(readlink -f -- "$0")")/..
 work=$(mktemp -d "${TMPDIR:-/tmp}/cc-prompts-test.XXXXXX") || exit 1
 trap 'rm -rf -- "$work"' EXIT
+mkdir -p "$work/project" "$work/state"
 
 cat >"$work/t.lua" <<'LUA'
 vim.notify = function() end
@@ -51,7 +52,10 @@ vim.fn.writefile(out, vim.env.OUT)
 vim.cmd("qa!")
 LUA
 
-OUT="$work/out" timeout 60 nvim --headless -c "luafile $work/t.lua" >/dev/null 2>&1
+# its own state and folder, and no $TMUX: quitting saves the test chat (it holds "my draft"), which
+# must never land in your saved chats, nor touch the real workmux window status
+cd "$work/project" || exit 1
+XDG_STATE_HOME="$work/state" OUT="$work/out" timeout 60 env -u TMUX nvim --headless -c "luafile $work/t.lua" >/dev/null 2>&1
 mapfile -t got <"$work/out" 2>/dev/null
 source "$repo/tests/lib.sh"
 check "second question" "${got[0]:-}" '<C-p> recalls the newest prompt'

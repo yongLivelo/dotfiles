@@ -1393,9 +1393,20 @@ end
 
 local restoring = {}
 local function save_chats()
-  -- chats of an agent that can't start now (Codex logged out) were never reopened: keep them
+  -- the sessions of the chats open here: their entries are written fresh below
+  local here = {}
+  for _, chat in ipairs(open_chats()) do
+    local conn = chat.acp_connection
+    local session = conn and (conn.session_id or conn._session)
+    if session then
+      here[session] = true
+    end
+  end
+  -- keep the saved chats this Neovim never reopened: those of an agent that can't start now (Codex
+  -- logged out), and all of them when it restored nothing, so a side chat opened before <leader>ac
+  -- doesn't drop the others and their drafts
   local saved = vim.tbl_filter(function(entry)
-    return not agent_available(entry.agent)
+    return (not next(restoring) or not agent_available(entry.agent)) and not here[entry.sessionId or ""]
   end, read_chats())
   local pending = false
   for _, chat in ipairs(open_chats()) do

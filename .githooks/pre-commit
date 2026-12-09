@@ -4,9 +4,9 @@ set -euo pipefail
 staged=$(git diff --cached --name-only --diff-filter=ACMR)
 [ -z "$staged" ] && exit 0
 
-# Block accidental state or secret files
+# Block accidental state or secret files, by file name at any depth (a key lives at .ssh/id_ed25519)
 while IFS= read -r file; do
-  case "$file" in
+  case "${file##*/}" in
     nvim.log | *.env | .env.* | *service.json | *oauth-token* | *.credentials.json | *.pem | id_rsa* | id_ed25519*)
       printf 'pre-commit: refusing to commit state/secret file: %s\n' "$file" >&2
       exit 1

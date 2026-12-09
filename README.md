@@ -248,7 +248,7 @@ sudo perl -0777 -pi -e 's/(\x40\x84\xED)\x74(.\xBF\x16\x00\x00\x00\xBE.\x01\x00\
 
 The Resolve MCP server is set up with the other agents' MCP servers (AI agents, step 5). Agents reach Resolve only while it is open with Preferences → System → General → **External scripting using: Local**.
 
-Before importing media, run `.local/bin/to_resolve [-d]` to stream-copy video and convert any audio Resolve can't decode (AAC, Opus, Vorbis, MP3…) to PCM (`.mov`, `.mkv` for AV1/VP9 video, `.wav` for audio-only; files already PCM are skipped). It works on the whole current folder; it refuses a filename argument and skips symlinks so their targets stay untouched. A file with an audio track ffmpeg can't decode is skipped (exit 1) when converting would replace or delete the original, since that track would be lost.
+Before importing media, run `.local/bin/to_resolve [-d]` to stream-copy video and convert any audio Resolve can't decode (AAC, Opus, Vorbis, MP3…) to PCM (`.mov`, `.mkv` for AV1/VP9 video, `.wav` for audio-only; files already PCM are skipped). It works on the whole current folder; it refuses a filename argument and skips symlinks so their targets stay untouched. It never replaces an existing file: when `name.mov` already exists (an earlier conversion, or your own master such as a ProRes export), `name.mp4` is skipped; move the old file away to convert again. A file with an audio track ffmpeg can't decode is skipped (exit 1) when converting would replace or delete the original, since that track would be lost.
 
 ### Manim
 
@@ -278,4 +278,4 @@ source .venv/bin/activate.fish
 
 ## 7. Tests
 
-Run `tests/trash.sh`, `tests/to_resolve.sh`, `tests/godot-nvim.sh`, `tests/vscode-task-gen.sh`, `tests/yazi-plugins.sh`, `tests/pre-commit.sh`, `tests/agent-skills-link.sh`, `tests/codecompanion-questions.sh`, `tests/codecompanion-prompts.sh`, `tests/codecompanion-chats.sh`, `tests/codecompanion-sessions.sh`, `tests/codecompanion-limit.sh`, and `tests/codecompanion-alerts.sh` from the repo root.
+Run `tests/trash.sh`, `tests/to_resolve.sh`, `tests/godot-nvim.sh`, `tests/vscode-task-gen.sh`, `tests/yazi-plugins.sh`, `tests/pre-commit.sh`, `tests/agent-skills-link.sh`, `tests/workmux-shim.sh`, `tests/codecompanion-questions.sh`, `tests/codecompanion-prompts.sh`, `tests/codecompanion-chats.sh`, `tests/codecompanion-sessions.sh`, `tests/codecompanion-limit.sh`, and `tests/codecompanion-alerts.sh` from the repo root.

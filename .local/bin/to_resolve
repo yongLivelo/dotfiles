@@ -26,10 +26,12 @@ if ! command -v ffprobe >/dev/null 2>&1; then
 fi
 
 shopt -s nocaseglob nullglob
-# SIGKILL cannot run encode's cleanup trap, so drop parts whose owning PID is gone
-for part in *.part.[0-9]*; do
+# SIGKILL cannot run encode's cleanup trap, so drop parts whose owning PID is gone; only the names
+# encode writes (<output>.part.<pid>), never a file of yours with ".Part.2" in its name
+for part in *.{mov,qt,mkv,wav,aif,aiff}.part.[0-9]*; do
   [ -f "$part" ] || continue
   pid=${part##*.}
+  case $pid in *[!0-9]*) continue ;; esac
   kill -0 "$pid" 2>/dev/null || rm -f -- "$part"
 done
 failed=0
@@ -61,30 +63,18 @@ needs_pcm() {
   audio_codecs "$1" | grep -qv '^pcm_'
 }
 
-already_pcm_output() {
-  local audio
-  audio=$(audio_codecs "$1")
-  [ -n "$audio" ] && ! printf '%s\n' "$audio" | grep -qv '^pcm_'
-}
-
-# Pick the derived output, skipping a source that already has a good output.
+# Pick the derived output. An existing file is never replaced: it may be your own master (a ProRes
+# .mov next to its .mp4 copy) rather than an earlier output, and the two can't be told apart.
 choose_output() { # <source> <extension>; leaves the path in out, returns 1 when skipped
   local src=$1 ext=$2
-  local candidate="${src%.*}.$ext"
-  if [ -e "$src.$ext" ] || [ -n "${written["$candidate"]+set}" ]; then
-    candidate="$src.$ext"
+  out="${src%.*}.$ext"
+  if [ -e "$src.$ext" ] || [ -n "${written["$out"]+set}" ]; then
+    out="$src.$ext"
   fi
-  if [ "$delete" = 1 ] && [ -e "$candidate" ]; then
-    echo "skip: $src (-d with existing output $candidate)" >&2
-  elif [ -e "$candidate" ] && ! already_pcm_output "$candidate"; then
-    echo "skip: $src (same-name source not converted: $candidate)" >&2
-  elif [ -e "$candidate" ] && [ ! "$src" -nt "$candidate" ]; then
-    echo "skip: $src (already converted to $candidate)"
-  else
-    out=$candidate
-    return 0
+  if [ -e "$out" ]; then
+    echo "skip: $src ($out already exists)"
+    return 1
   fi
-  return 1
 }
 
 # Encode into .part, then move it over the target. Any failure sets failed, so a

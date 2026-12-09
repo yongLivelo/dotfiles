@@ -2,7 +2,8 @@
 
 # to_resolve round trip: mp4 (h264+aac) -> mov (h264 copy + pcm_s16le), any non-PCM audio
 # (AAC, Opus, MP3) converted, PCM-only files skipped, AV1/VP9 video -> mkv,
-# idempotent skip, -d delete, TypeScript .ts skipped, and a failed conversion exits non-zero.
+# idempotent skip, -d delete, TypeScript .ts skipped, a failed conversion exits non-zero, an
+# existing file never replaced by an output, and only real leftover .part files cleaned up.
 # usage: tests/to_resolve.sh
 
 set -u
@@ -63,17 +64,18 @@ check vp9 "$(codec v:0 clip.mkv)" 'VP9 video stream-copied into mkv'
 check pcm_s16le "$(codec a:0 clip.mkv)" 'webm Opus audio converted to PCM in mkv'
 check no "$(present clip.mov)" 'no mov attempted for VP9'
 
-# a newer source with the same name must replace its stale output
-clip stale.mp4
-"$repo/.local/bin/to_resolve" >/dev/null
-stale_at=$(stat -c %Y stale.mov)
+# an existing .mov is never replaced, not even by a newer source with the same name: it may be your
+# own master (a ProRes export with PCM audio next to its .mp4 copy), not an earlier output
+ffmpeg -v error -f lavfi -i testsrc=size=64x64:rate=10:duration=1 \
+  -f lavfi -i sine=frequency=440:duration=1 -shortest -c:v prores_ks -c:a pcm_s16le -y master.mov
+master_hash=$(sha256sum master.mov | cut -d' ' -f1)
 sleep 1
-clip stale.mp4
+clip master.mp4
 out=$("$repo/.local/bin/to_resolve" 2>&1)
-case $out in *"skip: stale.mp4"*) echo "FAIL: newer source skipped"; fails=$((fails + 1)) ;; esac
-new_at=$(stat -c %Y stale.mov)
-check yes "$([ "$new_at" -gt "$stale_at" ] && echo yes || echo no)" 'newer source replaces stale output'
-check no "$(present stale.mov.part)" 'stale replacement cleans up .part'
+check 0 "$?" 'existing output run exits 0'
+check "$master_hash" "$(sha256sum master.mov | cut -d' ' -f1)" 'a newer same-name source never replaces an existing .mov'
+check yes "$(present master.mp4)" 'the source behind an existing output is kept'
+case $out in *"master.mov already exists"*) ;; *) echo "FAIL: existing-output skip not reported: $out"; fails=$((fails + 1)) ;; esac
 
 # a same-name source must not be replaced by a different source's derived output
 ffmpeg -v error -f lavfi -i testsrc=size=64x64:rate=5:duration=1 \
@@ -87,7 +89,7 @@ check 0 "$status" 'same-name source run exits 0'
 check 32 "$(ffprobe -v error -select_streams v:0 -show_entries stream=width -of default=nw=1:nk=1 collide.mov)" \
   'unconverted same-name source keeps its own content'
 check yes "$(present collide.mp4)" 'source behind the collision is kept'
-case $out in *"same-name source"*) ;; *) echo "FAIL: collision warning missing: $out"; fails=$((fails + 1)) ;; esac
+case $out in *"collide.mov already exists"*) ;; *) echo "FAIL: collision warning missing: $out"; fails=$((fails + 1)) ;; esac
 
 # in-place re-encode: an AAC .mov is replaced through .part, keeping its name and video codec
 clip same.mov
@@ -232,7 +234,7 @@ out=$("$repo/.local/bin/to_resolve" -d 2>&1)
 check 0 "$?" '-d with existing output exits 0'
 check "$keep_hash" "$(sha256sum keep.mov | cut -d' ' -f1)" '-d leaves an existing PCM output untouched'
 check yes "$(present keep.mp4)" '-d keeps the source behind an existing output'
-case $out in *"-d with existing output keep.mov"*) ;; *) echo "FAIL: -d collision output: $out"; fails=$((fails + 1)) ;; esac
+case $out in *"keep.mov already exists"*) ;; *) echo "FAIL: -d collision output: $out"; fails=$((fails + 1)) ;; esac
 
 # two sources with the same base name must both be converted
 clip dual.mp4
@@ -318,9 +320,19 @@ clip "$work/interrupt/clip.mp4"
 sleep 2.5
 check '' "$(compgen -G "$work/interrupt/*.part*")" 'interrupted encode leaves no .part'
 
-# the output-selection rules must live in one helper, not two drifting copies
-check 1 "$(grep -c 'same-name source not converted' "$repo/.local/bin/to_resolve")" \
-  'collision rule defined once for video and audio'
+# a killed run's leftover (<output>.part.<pid of a gone process>) is removed at start, but a file
+# that only looks like one (".Part.2" in its name) is yours and stays
+mkdir -p "$work/parts"
+(exit 0) &
+dead=$!
+wait "$dead"
+printf x >"$work/parts/Lecture.Part.2.mov"
+printf x >"$work/parts/notes.part.1.txt"
+printf x >"$work/parts/clip.mov.part.$dead"
+(cd "$work/parts" && "$repo/.local/bin/to_resolve" >/dev/null 2>&1)
+check yes "$(present "$work/parts/Lecture.Part.2.mov")" 'a video with .Part.2 in its name is kept'
+check yes "$(present "$work/parts/notes.part.1.txt")" 'any other file with .part.1 in its name is kept'
+check no "$(present "$work/parts/clip.mov.part.$dead")" 'a leftover part of a killed run is removed'
 
 [ "$fails" = 0 ] && echo "ok: to_resolve"
 exit "$fails"
