@@ -20,7 +20,7 @@ timedatectl  # verify NTP service: active
 # Desktop, terminal, shell & essentials
 sudo pacman -Syu niri xwayland-satellite xdg-desktop-portal-gnome \
   xdg-desktop-portal-gtk noctalia kitty neovim tmux opencode openai-codex \
-  steam zoxide eza fzf fd git fish btop yazi stow docker kwallet bluez bluez-utils openssh
+  steam zoxide eza fzf fd git fish btop ncdu trash-cli yazi stow docker kwallet bluez bluez-utils openssh
 
 # Development & tools (stylua and shellcheck are used by the pre-commit hook)
 sudo pacman -S base-devel pacman-contrib github-cli lazygit keychain \
