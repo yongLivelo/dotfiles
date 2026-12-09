@@ -1276,17 +1276,13 @@ local function attach_folders(chat, message)
         total = total + (vim.uv.fs_stat(path) or { size = 0 }).size
         table.insert(paths, path)
       end
-    end
-    if total > FOLDER_MAX_BYTES then
-      return vim.notify(
-        ("%s not attached: %d files, %d KB (over %d KB). Link smaller folders or single files"):format(
-          dir,
-          #paths,
-          total / 1024,
-          FOLDER_MAX_BYTES / 1024
-        ),
-        vim.log.levels.WARN
-      )
+      -- stop reading at the cap: this runs on the main loop, and a huge folder would freeze Neovim
+      if total > FOLDER_MAX_BYTES then
+        return vim.notify(
+          ("%s not attached: over %d KB. Link smaller folders or single files"):format(dir, FOLDER_MAX_BYTES / 1024),
+          vim.log.levels.WARN
+        )
+      end
     end
     local cmd =
       file_cmd.new({ Chat = chat, config = require("codecompanion.config").interactions.chat.slash_commands.file })
@@ -1297,8 +1293,9 @@ local function attach_folders(chat, message)
     vim.notify(("Added %d files from %s to the chat"):format(added, dir))
     return dir
   end
-  -- the link as completion inserts it; a path with spaces comes wrapped in <>
-  message.content = message.content:gsub("%[@[^%]]-%]%(<?([^()<>]-/)>?%)", function(dir)
+  -- the link as completion inserts it, `[@dir/](dir/)`; a path with spaces or ( ) comes wrapped in <>.
+  -- %1 requires the same path in both halves, so a `]` or `(` inside the name can't end the match early
+  message.content = message.content:gsub("%[@(.-/)%]%(<?%1>?%)", function(dir)
     return vim.fn.isdirectory(dir) == 1 and attach(dir) or nil
   end)
 end

@@ -64,8 +64,9 @@ git commit -m bad >/dev/null 2>&1
 status=$?
 check 1 "$status" 'file renamed to .env is rejected'
 
-# secrets are refused at any depth: this repo mirrors $HOME, so a key sits at .ssh/id_ed25519
-for secret in .ssh/id_ed25519 .config/app/.env.local; do
+# secrets are refused at any depth: this repo mirrors $HOME, so a key sits at .ssh/id_ed25519;
+# a non-ASCII name too (git quotes those by default, which hid the .pem ending)
+for secret in .ssh/id_ed25519 .config/app/.env.local certs/chave-ção.pem; do
   git reset -q
   mkdir -p "${secret%/*}"
   echo secret >"$secret"

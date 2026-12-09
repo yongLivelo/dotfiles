@@ -11,17 +11,19 @@ set -u
 repo=$(dirname -- "$(readlink -f -- "$0")")/..
 work=$(mktemp -d "${TMPDIR:-/tmp}/cc-folders-test.XXXXXX") || exit 1
 trap 'rm -rf -- "$work"' EXIT
-mkdir -p "$work/project/src/sub" "$work/project/big" "$work/state"
+mkdir -p "$work/project/src/sub" "$work/project/big" "$work/project/old (v1)" "$work/project/a]b" "$work/state"
 echo 'print("a")' >"$work/project/src/a.lua"
 echo 'nested' >"$work/project/src/sub/b.txt"
 printf 'bin\0ary' >"$work/project/src/blob.dat"
+echo 'old' >"$work/project/old (v1)/c.txt"
+echo 'bracket' >"$work/project/a]b/d.txt"
 head -c 500000 /dev/zero | tr '\0' x >"$work/project/big/huge.txt"
 
 cat >"$work/t.lua" <<'LUA'
 vim.notify = function() end
 vim.cmd("CodeCompanionChat adapter=opencode")
 local chat = require("codecompanion").last_chat()
-local message = { role = "user", content = "look at [@src/](src/) and [@big/](big/) please" }
+local message = { role = "user", content = "look at [@src/](src/) and [@big/](big/) and [@old (v1)/](<old (v1)/>) and [@a]b/](a]b/) please" }
 require("codecompanion.interactions.chat.helpers.context_paths").attach({ chat = chat, message = message })
 local attached = {}
 for _, m in ipairs(chat.messages) do
@@ -40,8 +42,8 @@ cd "$work/project" || exit 1
 XDG_STATE_HOME="$work/state" OUT="$work/out" timeout 60 env -u TMUX nvim --headless -c "luafile $work/t.lua" >/dev/null 2>&1
 mapfile -t got <"$work/out" 2>/dev/null
 source "$repo/tests/lib.sh"
-check "look at src/ and [@big/](big/) please" "${got[0]:-}" 'the attached folder becomes its path, the refused one keeps its link'
-check "src/a.lua,src/sub/b.txt" "${got[1]:-}" 'every text file under the folder is attached, subfolders included, the binary left out'
+check "look at src/ and [@big/](big/) and old (v1)/ and a]b/ please" "${got[0]:-}" 'the attached folders become their paths (also with ( ) or ] in the name), the refused one keeps its link'
+check "a]b/d.txt,old (v1)/c.txt,src/a.lua,src/sub/b.txt" "${got[1]:-}" 'every text file under the folders is attached, subfolders included, the binary left out'
 
 [ "$fails" = 0 ] && echo "ok: codecompanion folders"
 exit "$fails"

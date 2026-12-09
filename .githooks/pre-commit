@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-staged=$(git diff --cached --name-only --diff-filter=ACMR)
+# quotePath off: by default git quotes non-ASCII names ("chave-\303\247.pem"), which no pattern below matches
+staged=$(git -c core.quotePath=false diff --cached --name-only --diff-filter=ACMR)
 [ -z "$staged" ] && exit 0
 
 # Block accidental state or secret files, by file name at any depth (a key lives at .ssh/id_ed25519)
