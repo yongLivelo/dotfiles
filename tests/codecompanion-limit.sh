@@ -3,8 +3,9 @@
 # Auto "continue" after a usage limit (continue_after_limit in
 # .config/nvim/lua/plugins/codecompanion.lua), in headless Neovim with vim.defer_fn captured: a
 # Claude-style "limit · resets 7pm (Asia/Manila)" error schedules "continue" a minute after 19:00,
-# checked against the clock a minute at a time (timers pause while the laptop sleeps); writing in the chat first cancels it; "7:30am" is read too;
-# a reset given with a date is not guessed at.
+# checked against the clock a minute at a time (timers pause while the laptop sleeps); writing in the chat first cancels it; "7:30am" is read too,
+# and a reset with a date; Codex's "try again at 8:15 PM." (also with a date); agy's quota error, which
+# gives no time, retried in 30 min; any other error schedules nothing.
 # Needs the Neovim config with CodeCompanion and `opencode` installed.
 # usage: tests/codecompanion-limit.sh
 
@@ -50,9 +51,28 @@ table.insert(out, tostring(#sent))
 -- 3: minutes and am
 fail("You've hit your 5-hour limit · resets 7:30am (Asia/Manila)")
 table.insert(out, notes[#notes]:match("goes out at (%d+:%d+)") or notes[#notes])
--- 4: a date is not guessed at
-fail("You've hit your weekly limit · resets Dec 9, 3am (Asia/Manila)")
-table.insert(out, #timers .. " " .. notes[#notes])
+-- 4: a reset with a date, three days from now (shown with its date)
+local months = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" }
+local d = os.date("*t", os.time() + 3 * 86400)
+fail(("You've hit your weekly limit · resets %s %d, 3am (Asia/Manila)"):format(months[d.month], d.day))
+table.insert(out, (notes[#notes]:match("goes out at (.-) unless") or notes[#notes]) .. " " .. ("%02d/%02d"):format(d.month, d.day))
+-- 5: Codex, time only and with a date
+fail("You've hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/usage to purchase more credits or try again at 8:15 PM.")
+table.insert(out, notes[#notes]:match("goes out at (%d+:%d+)") or notes[#notes])
+fail(("You've hit your usage limit. Upgrade to Pro or try again at %s %dth, %d 3:45 PM."):format(months[d.month], d.day, d.year))
+table.insert(out, notes[#notes]:match("goes out at %a+ %d+ (%d+:%d+)") or notes[#notes])
+-- 6: agy gives no time: tried again in 30 min
+local before = os.time()
+fail("You have exhausted your quota on this model.")
+table.insert(out, tostring(notes[#notes]:match("goes out at (%d+:%d+)") == os.date("%H:%M", before + 1800)) .. " " .. #timers)
+-- 7: any other error schedules nothing
+local count = #notes
+fail("Internal error: connection reset")
+local limit_notes = 0
+for i = count + 1, #notes do
+  limit_notes = limit_notes + (tostring(notes[i]):find("usage limit") and 1 or 0)
+end
+table.insert(out, #timers .. " " .. limit_notes)
 vim.fn.writefile(out, vim.env.OUT)
 vim.cmd("qa!")
 LUA
@@ -66,7 +86,12 @@ check "true" "${got[1]:-}" 'before then a timer only waits again'
 check "continue" "${got[2]:-}" '"continue" is sent when the timer fires'
 check "1" "${got[3]:-}" 'writing in the chat first cancels it'
 check "07:31" "${got[4]:-}" 'resets 7:30am is read'
-check '0 OpenCode hit its usage limit; send "continue" when it resets' "${got[5]:-}" 'a reset with a date is not guessed at'
+want=$(python3 -c 'import datetime as d; t=d.datetime.now()+d.timedelta(days=3); print(t.strftime("%b %d") + " 03:01 " + t.strftime("%m/%d"))')
+check "$want" "${got[5]:-}" 'a reset with a date is read, and shown with its date'
+check "20:16" "${got[6]:-}" 'Codex: "try again at 8:15 PM." is read'
+check "15:46" "${got[7]:-}" 'Codex: "try again at <date> 3:45 PM." is read'
+check "true 1" "${got[8]:-}" 'agy: a quota error without a time is tried again in 30 min'
+check "0 0" "${got[9]:-}" 'any other error schedules nothing'
 
 [ "$fails" = 0 ] && echo "ok: codecompanion limit"
 exit "$fails"

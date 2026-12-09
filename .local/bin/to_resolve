@@ -76,6 +76,25 @@ keeps_cover() { # <source>; returns 1 (after saying why) when the file must be s
   echo "note: dropping cover art: $1" >&2
 }
 
+# Data tracks (GoPro telemetry, Apple metadata, an m4a's chapter track) aren't copied; the timecode
+# track (tmcd) is rebuilt by the mov muxer, so it doesn't count. With "chapters" (audio outputs:
+# wav and aiff hold none) chapters count too, as an mp3 keeps them without any track.
+keeps_data() { # <source> [chapters]; returns 1 (after saying why) when the file must be skipped
+  local what=''
+  ffprobe -v error -select_streams d -show_entries stream=codec_tag_string -of default=nw=1:nk=1 -- "$1" 2>/dev/null |
+    grep -qv '^tmcd$' && what='data tracks'
+  if [ -n "${2-}" ] && [ -n "$(ffprobe -v error -show_entries chapter=id -of csv=p=0 -- "$1" 2>/dev/null)" ]; then
+    what=${what:+$what and }chapters
+  fi
+  [ -n "$what" ] || return 0
+  if [ "$out" = "$1" ] || [ "$delete" = 1 ]; then
+    echo "skip: $1 (has $what; converting would lose them from the original)" >&2
+    failed=1
+    return 1
+  fi
+  echo "note: dropping $what: $1" >&2
+}
+
 # Pick the derived output. An existing file is never replaced: it may be your own master (a ProRes
 # .mov next to its .mp4 copy) rather than an earlier output, and the two can't be told apart.
 choose_output() { # <source> <extension>; leaves the path in out, returns 1 when skipped
@@ -189,17 +208,7 @@ for f in *.mp4 *.mov *.qt *.mkv *.webm *.avi *.m4v *.ts *.flv *.mpg *.mpeg *.wmv
     fi
     echo "note: dropping undecodable audio track$dropped: $f" >&2
   fi
-  # data tracks (GoPro telemetry, Apple metadata) aren't copied; the timecode track (tmcd) is
-  # rebuilt by the mov muxer, so it doesn't count
-  if ffprobe -v error -select_streams d -show_entries stream=codec_tag_string -of default=nw=1:nk=1 -- "$f" 2>/dev/null |
-    grep -qv '^tmcd$'; then
-    if [ "$out" = "$f" ] || [ "$delete" = 1 ]; then
-      echo "skip: $f (has data tracks; converting would lose them from the original)" >&2
-      failed=1
-      continue
-    fi
-    echo "note: dropping data tracks: $f" >&2
-  fi
+  keeps_data "$f" || continue
   keeps_cover "$f" || continue
 
   if [ "$fmt" = matroska ]; then
@@ -228,6 +237,7 @@ for f in *.mp3 *.aac *.m4a *.ogg *.opus *.flac *.wma *.wav *.aiff *.aif; do
   else
     choose_output "$f" wav || continue
   fi
+  keeps_data "$f" chapters || continue
   keeps_cover "$f" || continue
   # AIFF is big-endian, so the muxer rejects little-endian PCM
   [ "$fmt" = aiff ] && acodec=pcm_s24be || acodec=pcm_s24le

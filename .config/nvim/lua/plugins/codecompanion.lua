@@ -1184,38 +1184,71 @@ end
 
 -- Esc twice (within a second) stops a running agent, like the agent TUIs; `q` still works too.
 local esc_pressed_at = 0
--- Usage limit: a turn that fails with "...limit · resets 7pm (Asia/Manila)" (Claude) gets "continue"
--- sent in its chat a minute after the reset, unless you write in that chat first. The time is read
--- as local time; a reset given with a date ("resets Dec 9, 3am") is not guessed at.
+-- Usage limit: a turn that fails on a subscription's usage limit gets "continue" sent in its chat a
+-- minute after the reset, unless you write in that chat first. The reset is read from the error as
+-- local time: Claude's "...limit · resets 7pm (Asia/Manila)" or "resets Dec 9, 3am", Codex's
+-- "...usage limit... try again at 3:45 PM." or "try again at Dec 10th, 2026 3:45 PM.". A limit that
+-- doesn't say when (agy's "You have exhausted your quota on this model.") is retried every 30 min.
+local MONTHS =
+  { jan = 1, feb = 2, mar = 3, apr = 4, may = 5, jun = 6, jul = 7, aug = 8, sep = 9, oct = 10, nov = 11, dec = 12 }
+local LIMIT_RETRY = 30 * 60
 local function limit_reset_in(text, now)
-  local when = text:lower():match("limit.-resets%s+([^%(]-)%s*%(") or text:lower():match("limit.-resets%s+(.-)%s*$")
-  local h, m, ampm = (when or ""):match("^(%d%d?):?(%d*)%s*([ap]m)$")
-  if not h then
+  local s = text:lower()
+  local when = s:match("limit.-resets%s+([^%(]-)%s*%(")
+    or s:match("limit.-resets%s+(.-)%s*$")
+    or s:match("limit.-try again at%s+(.-)%.?%s*$")
+  if not when then
+    return nil
+  end
+  local mon, day, rest = when:match("^(%a+)%s+(%d%d?)%a*,%s*(.*)$") -- a date first: "dec 10th, 2026 3:45 pm"
+  local year = rest and rest:match("^(%d%d%d%d)%s")
+  if year then
+    rest = rest:sub(6)
+  end
+  local h, m, ampm = (rest or when):match("^(%d%d?):?(%d*)%s*([ap]m)$")
+  if not h or (mon and not MONTHS[mon:sub(1, 3)]) then
     return nil
   end
   local t = os.date("*t", now)
   t.hour, t.min, t.sec = tonumber(h) % 12 + (ampm == "pm" and 12 or 0), tonumber(m) or 0, 0
+  if not mon then
+    local at = os.time(t)
+    return ((at > now) and at or at + 86400) - now -- seconds; a time already past today means tomorrow
+  end
+  t.month, t.day, t.year = MONTHS[mon:sub(1, 3)], tonumber(day), tonumber(year) or t.year
   local at = os.time(t)
-  return ((at > now) and at or at + 86400) - now -- seconds; a time already past today means tomorrow
+  if not year and at < now - 86400 then -- "Jan 2" read in December is next year's
+    t.year = t.year + 1
+    at = os.time(t)
+  end
+  return math.max(at - now, 0)
+end
+
+-- a usage-limit error, with or without a reset time in it
+local function is_limit(text)
+  local s = text:lower()
+  return s:find("hit your .*limit")
+    or s:find("usage limit")
+    or s:find("limit.-resets")
+    or s:find("out of quota")
+    or s:find("exhausted your quota")
 end
 
 local function continue_after_limit(chat, err)
   local now = os.time()
   local wait = limit_reset_in(err, now)
   local name = chat.adapter.formatted_name
-  if not wait then
-    if err:lower():find("limit") and err:lower():find("resets") then
-      vim.notify(name .. ' hit its usage limit; send "continue" when it resets', vim.log.levels.WARN)
-    end
+  if not (wait or is_limit(err)) then
     return
   end
   local token = {}
   chat._limit_wait = token
-  local at = now + wait + 60
+  local at = wait and now + wait + 60 or now + LIMIT_RETRY
   vim.notify(
-    ('%s hit its usage limit: "continue" goes out at %s unless you write in this chat first'):format(
+    ('%s hit its usage limit%s: "continue" goes out at %s unless you write in this chat first'):format(
       name,
-      os.date("%H:%M", at)
+      wait and "" or " without saying when it resets (tried every 30 min)",
+      os.date(at - now > 86400 and "%b %d %H:%M" or "%H:%M", at)
     ),
     vim.log.levels.WARN
   )
@@ -1256,17 +1289,39 @@ end
 -- A `[@dir/](dir/)` link from `@` completion (lua/ai_chat_files.lua) attaches every file under that
 -- folder, as a file link attaches the file (CodeCompanion itself only does files). fd skips what
 -- .gitignore skips; binary files are left out. CodeCompanion checks the message size before it
--- attaches, so a folder over the cap is refused instead and the link stays as its path.
+-- attaches, so a folder over the cap (in size or in files) is refused instead and the link stays as its path.
 local FOLDER_MAX_BYTES = 400 * 1024 -- ~100k tokens
+-- fd stops after this many: Neovim waits for the listing, which takes seconds for a huge folder
+local FOLDER_MAX_FILES = 2000
 local function attach_folders(chat, message)
   local file_cmd = require("codecompanion.interactions.shared.slash_commands.file")
   local function attach(dir)
-    local res = vim.system({ "fd", "--type", "f", "--hidden", "--exclude", ".git", ".", dir }, { text = true }):wait()
+    local res = vim
+      .system({
+        "fd",
+        "--type",
+        "f",
+        "--hidden",
+        "--exclude",
+        ".git",
+        "--max-results",
+        tostring(FOLDER_MAX_FILES + 1),
+        ".",
+        dir,
+      }, { text = true })
+      :wait()
     if res.code ~= 0 then
       return vim.notify("Couldn't list " .. dir, vim.log.levels.WARN)
     end
+    local listed = vim.split(res.stdout, "\n", { trimempty = true })
+    if #listed > FOLDER_MAX_FILES then
+      return vim.notify(
+        ("%s not attached: over %d files. Link smaller folders or single files"):format(dir, FOLDER_MAX_FILES),
+        vim.log.levels.WARN
+      )
+    end
     local paths, total = {}, 0
-    for _, path in ipairs(vim.split(res.stdout, "\n", { trimempty = true })) do
+    for _, path in ipairs(listed) do
       local f = io.open(path, "rb")
       local head = f and f:read(8000) or ""
       if f then
@@ -1444,8 +1499,12 @@ local function read_chats()
   return ok and type(saved) == "table" and saved or {}
 end
 
+-- the saved entries this Neovim reopened (or is reopening), by restore_key
 local restoring = {}
--- the record this Neovim reopened: only that one may be replaced on quit (after a :cd, the new
+local function restore_key(entry)
+  return entry.sessionId or ("draft:%s:%s"):format(entry.agent, entry.draft)
+end
+-- the record this Neovim reopened: only that one may be emptied on quit (after a :cd, the new
 -- folder's record holds chats this Neovim never saw)
 local restored_file
 local function save_chats()
@@ -1461,10 +1520,10 @@ local function save_chats()
     end
   end
   -- keep the saved chats this Neovim never reopened: those of an agent that can't start now (Codex
-  -- logged out), and all of them when it restored nothing, so a side chat opened before <leader>ac
-  -- doesn't drop the others and their drafts
+  -- logged out), all of them when it restored nothing (a side chat opened before <leader>ac), and
+  -- those another Neovim that restored the same folder added meanwhile
   local saved = vim.tbl_filter(function(entry)
-    return (not restored or not agent_available(entry.agent)) and not here[entry.sessionId or ""]
+    return not restoring[restore_key(entry)] and not here[entry.sessionId or ""]
   end, read_chats())
   local pending = false
   for _, chat in ipairs(open_chats()) do
@@ -1542,7 +1601,7 @@ local function restore_chats(open_default)
     local agent = vim.iter(agents):find(function(a)
       return a.name == entry.agent
     end)
-    local key = entry.sessionId or ("draft:%s:%s"):format(entry.agent, entry.draft)
+    local key = restore_key(entry)
     if agent and agent_available(agent.name) and not open[entry.sessionId or ""] and not restoring[key] then
       restoring[key] = true
       restored_file = chats_file()

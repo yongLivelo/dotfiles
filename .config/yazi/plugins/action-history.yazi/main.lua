@@ -441,6 +441,13 @@ end
 
 local GONE = "Target file(s) no longer exist"
 
+-- an error no retry can fix (the entry's files are gone): such an entry is dropped, not put back on
+-- top, where it would fail again on every press and block every older entry for good
+local function is_gone(msg)
+	msg = tostring(msg)
+	return msg == GONE or msg:find("^Source missing: ") ~= nil or msg:find("^No matching trashed item") ~= nil
+end
+
 local function decode_trash_path(path)
 	return (path:gsub("%%(%x%x)", function(hex)
 		return string.char(tonumber(hex, 16))
@@ -938,6 +945,8 @@ function M:undo()
 	if ok then
 		push_redo_sync(entry)
 		notify("info", msg)
+	elseif is_gone(msg) then
+		notify("warn", msg .. " (dropped from history)")
 	else
 		push_undo_sync(entry, false)
 		notify("error", msg)
@@ -959,6 +968,8 @@ function M:redo()
 	elseif entry.kind == "trash" and #(entry.paths or {}) == 0 and tostring(msg):find("^nothing to redo") then
 		-- trash-redo dropped that batch (its files are gone): a retry would reach an older batch
 		notify("warn", msg)
+	elseif is_gone(msg) then
+		notify("warn", msg .. " (dropped from history)")
 	else
 		push_redo_sync(entry)
 		notify("error", msg)

@@ -4,7 +4,7 @@
 # (AAC, Opus, MP3) converted, PCM-only files skipped, AV1/VP9 video -> mkv,
 # idempotent skip, -d delete, TypeScript .ts skipped, a failed conversion exits non-zero, an
 # existing file never replaced by an output, data tracks never lost from an original (timecode
-# rebuilt) or cover art, and only real leftover .part files cleaned up.
+# rebuilt), chapters of an audio file or cover art, and only real leftover .part files cleaned up.
 # usage: tests/to_resolve.sh
 
 set -u
@@ -220,6 +220,17 @@ out=$(cd "$work/cover-keep" && "$repo/.local/bin/to_resolve" 2>&1)
 check 0 "$?" 'cover art without -d: exits 0'
 check pcm_s24le "$(codec a:0 "$work/cover-keep/song.wav")" 'cover art without -d: converted'
 case $out in *"dropping cover art"*) ;; *) echo "FAIL: cover art note missing: $out"; fails=$((fails + 1)) ;; esac
+
+# chapters (an m4a's chapter track, an mp3's ID3 chapters) can't go into a wav: with -d the original stays
+mkdir -p "$work/chapters"
+printf ';FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=500\ntitle=One\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=500\nEND=1000\ntitle=Two\n' >"$work/chapters.txt"
+ffmpeg -v error -f lavfi -i sine=duration=1 -i "$work/chapters.txt" -map_chapters 1 -c:a aac -y "$work/chapters/book.m4a"
+ffmpeg -v error -f lavfi -i sine=duration=1 -i "$work/chapters.txt" -map_chapters 1 -y "$work/chapters/talk.mp3"
+( cd "$work/chapters" && "$repo/.local/bin/to_resolve" -d >/dev/null 2>&1 )
+check 1 "$?" 'chapters with -d: exits 1'
+check yes "$(present "$work/chapters/book.m4a")" 'm4a chapters with -d: original kept'
+check yes "$(present "$work/chapters/talk.mp3")" 'mp3 chapters with -d: original kept'
+check no "$(present "$work/chapters/book.wav")" 'chapters with -d: no output written'
 
 # an in-place rewrite must keep subtitles, not silently drop them
 mkdir -p "$work/subs"

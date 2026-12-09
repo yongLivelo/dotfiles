@@ -6,7 +6,8 @@
 # error, its draft kept; still loaded when the session listing fails), and an unsent prompt saved on
 # quit and put back by <leader>ac in a fresh Neovim, also after a side chat with its own unsent
 # prompt in a Neovim that never restored (both come back), and that a :cd before quitting leaves
-# the other folder's saved chats alone.
+# the other folder's saved chats alone, and that a chat another Neovim (which restored the same
+# folder too) saved meanwhile is kept.
 # Needs the Neovim config with CodeCompanion and `opencode` installed.
 # usage: tests/codecompanion-chats.sh
 
@@ -166,9 +167,25 @@ end)
 vim.cmd("cd " .. vim.fn.fnameescape(vim.env.SUB))
 vim.cmd("qa!")
 LUA
-mkdir -p "$work/gone" "$work/reopen" "$work/sub" "$work/state/nvim/codecompanion-chats"
+# restore here; meanwhile another Neovim that restored this folder too quits and saves a chat it
+# opened: quitting here must keep that chat
+cat >"$work/twin.lua" <<'LUA'
+vim.notify = function() end
+vim.api.nvim_feedkeys(vim.keycode(" ac"), "mx", false)
+vim.wait(3000, function()
+  local chat = package.loaded["codecompanion"] and require("codecompanion").last_chat()
+  return chat and chat.ui.input:get_prompt() ~= ""
+end)
+local saved = vim.json.decode(table.concat(vim.fn.readfile(vim.env.RECORD), ""))
+table.insert(saved, { agent = "opencode", draft = "other nvim chat" })
+vim.fn.writefile({ vim.json.encode(saved) }, vim.env.RECORD)
+vim.cmd("qa!")
+LUA
+mkdir -p "$work/gone" "$work/reopen" "$work/sub" "$work/twin" "$work/state/nvim/codecompanion-chats"
 sub_record="$work/state/nvim/codecompanion-chats/$(printf %s "$work/sub" | tr '/' '%').json"
 echo '[{"agent":"opencode","visible":true,"draft":"sub draft"}]' >"$sub_record"
+twin_record="$work/state/nvim/codecompanion-chats/$(printf %s "$work/twin" | tr '/' '%').json"
+echo '[{"agent":"opencode","visible":true,"draft":"twin draft"}]' >"$twin_record"
 gone_record="$work/state/nvim/codecompanion-chats/$(printf %s "$work/gone" | tr '/' '%').json"
 echo '[{"agent":"opencode","sessionId":"ses_doesnotexist","title":"Gone","visible":true,"draft":"keep me"}]' >"$gone_record"
 reopen_record="$work/state/nvim/codecompanion-chats/$(printf %s "$work/reopen" | tr '/' '%').json"
@@ -184,6 +201,7 @@ SUB="$work/sub" timeout 60 env -u TMUX nvim --headless -c "luafile $work/cdquit.
 (cd "$work/gone" && OUT="$work/out3" timeout 60 env -u TMUX nvim --headless -c "luafile $work/vanished.lua" >/dev/null 2>&1)
 echo '[{"agent":"opencode","sessionId":"ses_doesnotexist","title":"Gone","visible":true,"draft":"keep me"}]' >"$gone_record"
 (cd "$work/gone" && OUT="$work/out4" timeout 60 env -u TMUX nvim --headless -c "luafile $work/listfail.lua" >/dev/null 2>&1)
+(cd "$work/twin" && RECORD="$twin_record" timeout 60 env -u TMUX nvim --headless -c "luafile $work/twin.lua" >/dev/null 2>&1)
 (cd "$work/reopen" && timeout 60 env -u TMUX nvim --headless -c "luafile $work/reopen.lua" >/dev/null 2>&1)
 mapfile -t gone <"$work/out3" 2>/dev/null
 mapfile -t listfail <"$work/out4" 2>/dev/null
@@ -214,6 +232,9 @@ check '[{"agent":"opencode","draft":"keep me","visible":true}]' "$(python3 -c 'i
 check "1" "${listfail[0]:-}" 'a failed session listing still tries the load instead of dropping the session'
 check '[["ses_saved","new draft"]]' "$(python3 -c 'import json,sys; print(json.dumps([[e.get("sessionId"), e.get("draft")] for e in json.load(open(sys.argv[1]))], separators=(",", ":")))' "$reopen_record" 2>/dev/null)" \
   'a saved session open again in a Neovim that never restored is saved once, with its new draft'
+
+check '["other nvim chat","twin draft"]' "$(python3 -c 'import json,sys; print(json.dumps(sorted(e.get("draft") for e in json.load(open(sys.argv[1]))), separators=(",", ":")))' "$twin_record" 2>/dev/null)" \
+  'a chat another Neovim that restored the same folder saved meanwhile is kept on quit'
 
 [ "$fails" = 0 ] && echo "ok: codecompanion chats"
 exit "$fails"

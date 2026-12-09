@@ -361,5 +361,28 @@ M:redo()
 check(true, exists(work .. "/nest/new/sub/f.txt"), "nested create: redo brings them back")
 _G.Url, ya.input, cx.active.current.cwd = real_url, real_input, real_cwd
 
+-- 14) an entry whose files are gone (created file deleted since) is dropped, not put back on top,
+-- where it would fail on every `u` and block the older entries for good
+os.execute("rm -rf " .. work .. "/stale && mkdir -p " .. work .. "/stale")
+writef(work .. "/stale/new", "R")
+fresh_state({
+  { kind = "rename", items = { { from = work .. "/stale/old", to = work .. "/stale/new" } } },
+  { kind = "create", paths = { work .. "/stale/made-then-deleted" } },
+})
+M:undo()
+check(true, (notes[1] or ""):find("dropped from history", 1, true) ~= nil, "gone entry: told it is dropped")
+M:undo()
+check("R", readf(work .. "/stale/old"), "gone entry: the rename below it is undone next")
+-- the same on the redo side: a redo whose files are gone doesn't stay on top of the redo stack
+os.execute("rm -f " .. work .. "/stale/new")
+writef(work .. "/stale/old", "R")
+fresh_state({}, {
+  { kind = "rename", items = { { from = work .. "/stale/old", to = work .. "/stale/new" } } },
+  { kind = "rename", items = { { from = work .. "/stale/vanished", to = work .. "/stale/x" } } },
+})
+M:redo()
+M:redo()
+check("R", readf(work .. "/stale/new"), "gone redo entry: the one below it is redone next")
+
 os.execute("rm -rf " .. work)
 if fails == 0 then print("ok: yazi action-history") else os.exit(1) end
