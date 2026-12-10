@@ -17,7 +17,7 @@ done <<<"$staged"
 
 # Block secrets inside tracked files: agents write their configs through the symlinks
 # (`codex mcp add --env KEY=...` lands in .codex/config.toml), so a harmless name can hold a key
-if key=$(git diff --cached -U0 --no-color | grep -E '^\+.*(sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|xox[abposr]-[A-Za-z0-9-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY)'); then
+if key=$(git diff --cached -U0 --no-color | grep -E '^\+.*((^|[^A-Za-z0-9])sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|xox[abposr]-[A-Za-z0-9-]{10,}|-----BEGIN [A-Z ]*PRIVATE KEY)'); then
   printf 'pre-commit: refusing a staged line that looks like a secret:\n%s\n' "$(cut -c1-60 <<<"$key")" >&2
   exit 1
 fi

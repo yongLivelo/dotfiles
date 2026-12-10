@@ -387,10 +387,12 @@ wait "$dead"
 printf x >"$work/parts/Lecture.Part.2.mov"
 printf x >"$work/parts/notes.part.1.txt"
 printf x >"$work/parts/clip.mov.part.$dead"
+printf x >"$work/parts/root.mov.part.1" # PID 1 is alive but not ours: kill -0 fails with EPERM
 (cd "$work/parts" && "$repo/.local/bin/to_resolve" >/dev/null 2>&1)
 check yes "$(present "$work/parts/Lecture.Part.2.mov")" 'a video with .Part.2 in its name is kept'
 check yes "$(present "$work/parts/notes.part.1.txt")" 'any other file with .part.1 in its name is kept'
 check no "$(present "$work/parts/clip.mov.part.$dead")" 'a leftover part of a killed run is removed'
+check yes "$(present "$work/parts/root.mov.part.1")" "a part of another user's live process is kept"
 
 # a file that appears at the output name while the encode runs (a Resolve export) is never replaced,
 # and -d keeps the source then: an ffmpeg shim writes "export.mov" just before it finishes

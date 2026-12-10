@@ -32,7 +32,8 @@ for part in *.{mov,qt,mkv,wav,aif,aiff}.part.[0-9]*; do
   [ -f "$part" ] || continue
   pid=${part##*.}
   case $pid in *[!0-9]*) continue ;; esac
-  kill -0 "$pid" 2>/dev/null || rm -f -- "$part"
+  # ps, not kill -0: kill fails with EPERM for a live process of another user
+  ps -p "$pid" >/dev/null 2>&1 || rm -f -- "$part"
 done
 failed=0
 declare -A written

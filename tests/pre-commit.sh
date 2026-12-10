@@ -91,6 +91,11 @@ printf '[mcp_servers.x]\nurl = "https://example.com/mcp"\n' >.codex/config.toml
 git add .codex/config.toml
 git commit -m ok >/dev/null 2>&1
 check 0 "$?" 'a config without a key is committed'
+# "sk-" inside a longer word is no key
+printf 'path = "/mnt/disk-%s"\n' abcdefghijklmnopqrstuvwxyz0123 >.codex/config.toml
+git add .codex/config.toml
+git commit -m ok >/dev/null 2>&1
+check 0 "$?" 'a word ending in sk- is not taken for a key'
 
 [ "$fails" = 0 ] && echo "ok: pre-commit hook"
 exit "$fails"

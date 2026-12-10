@@ -9,9 +9,10 @@ pane=${1:?usage: scrollback.sh PANE_ID}
 f=$(mktemp "${TMPDIR:-/tmp}/tmux-scrollback.XXXXXX")
 
 # -e keeps colors, -J joins wrapped lines; awk drops the blank rows below the prompt but keeps
-# inner blank lines.
+# inner blank lines as they were. A row of styled spaces is only color codes, so blank too.
 if ! tmux capture-pane -p -e -J -S - -E - -t "$pane" |
-  awk 'NF { for (; blank > 0; blank--) print ""; print; next } { blank++ }' >"$f"; then
+  awk '{ s = $0; gsub(/\033\[[0-9;:]*m/, "", s) }
+    s ~ /[^ \t]/ { printf "%s", held; held = ""; print; next } { held = held $0 "\n" }' >"$f"; then
   rm -f "$f"
   exit 1
 fi

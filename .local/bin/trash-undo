@@ -78,7 +78,8 @@ while IFS= read -r date; do
       echo "failed to record for redo: $path" >&2
       exit 1
     }
-    mv -- "$trash/files/$name" "$path" || {
+    # -T and none-fail: something created at $path since the check above is never replaced or entered
+    mv -T --update=none-fail -- "$trash/files/$name" "$path" || {
       echo "failed: $path" >&2
       truncate -s "$before" "$batch" || echo "failed to drop redo record: $path" >&2
       failed=1

@@ -223,7 +223,7 @@ check yes "$(present "$redo/failme.txt")" 'partial redo keeps the failed path'
 check yes "$(present "$state/batch.1795171997000000001.aaaaaa")" 'partial redo keeps the batch for retry'
 
 # a stray file in the state dir is not a batch, and numeric names beat legacy ones
-rm -f "$state"/*
+rm -f "${state:?}"/*
 statebin="$work/state-bin"
 mkdir -p "$statebin" "$work/state-targets"
 printf '#!/bin/sh\nprintf "%%s\\n" "$*" >>"%s"\nexit 0\n' "$work/gio-log" >"$statebin/gio"
@@ -239,7 +239,7 @@ check yes "$(present "$state/z-notes.txt")" 'stray state file is left alone'
 check yes "$(present "$state/batch.x7Kq2a")" 'old-format batch is left alone'
 
 # an old-format name starting with a digit must not sort ahead of a new batch
-rm -f "$state"/*
+rm -f "${state:?}"/*
 echo old >"$work/state-targets/legacy.txt"
 echo new >"$work/state-targets/current.txt"
 printf '%s\n' "$work/state-targets/legacy.txt" >"$state/batch.7Kq2aX"
@@ -252,7 +252,7 @@ esac
 check yes "$(present "$state/batch.7Kq2aX")" 'old-format digit batch is left alone'
 
 # undo must fail cleanly when it cannot allocate a redo batch
-rm -f "$state"/*
+rm -f "${state:?}"/*
 allocbin="$work/alloc-bin"
 mkdir -p "$allocbin"
 printf '#!/bin/sh\nexit 1\n' >"$allocbin/mktemp"
@@ -306,6 +306,17 @@ check no "$(present "$src/retry.txt")" 'newest redo re-trashes the retry'
 printf 'new\n' >"$src/retry.txt"
 "$repo/.local/bin/trash-redo" >/dev/null 2>&1
 check yes "$(present "$src/retry.txt")" 'stale redo record does not trash a later file'
+
+# a file created at the path between the check and the move is never overwritten
+racebin="$work/race-bin"
+mkdir -p "$racebin"
+# shellcheck disable=SC2016 # expands in the shim
+printf '#!/bin/bash\necho new >"${!#}"\nexec /bin/mv "$@"\n' >"$racebin/mv"
+chmod +x "$racebin/mv"
+trash_one 'race.txt' "$src/race.txt" '2099-09-01T00:00:00'
+PATH="$racebin:$PATH" "$repo/.local/bin/trash-undo" >/dev/null 2>&1
+check new "$(cat "$src/race.txt")" 'a file created meanwhile is not overwritten'
+check yes "$(present "$trash/files/race.txt")" 'the trashed file stays in the trash'
 
 [ "$fails" = 0 ] && echo "ok: trash undo/redo"
 exit "$fails"
