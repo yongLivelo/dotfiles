@@ -9,7 +9,7 @@
   "bufferline.nvim": { "branch": "main", "commit": "655133c3b4c3e5e05ec549b9f8cc2894ac6f51b3" },
   "catppuccin": { "branch": "main", "commit": "edefef779ab08ce1a4a404713e3012b0d202bd35" },
   "clangd_extensions.nvim": { "branch": "main", "commit": "78c2ecd659d54972be17aa6ba2deac3c53223b80" },
-  "codecompanion-agents.nvim": { "branch": "main", "commit": "5e1b416a33d6edc9cc5d43431c922772add51056" },
+  "codecompanion-agents.nvim": { "branch": "main", "commit": "cb93d64efeadfc27c4743de4200845e5fcc8be88" },
   "codecompanion.nvim": { "branch": "main", "commit": "73404a126d54ed337b2f78d4309a2103f9329d9c" },
   "competitest.nvim": { "branch": "master", "commit": "b42c06ca308906f07912ba9aff015ac2c0831f85" },
   "conform.nvim": { "branch": "master", "commit": "a4938f667f36de219b97becb363c6d2296150ef2" },
