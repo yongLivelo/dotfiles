@@ -6,3 +6,4 @@
 # installed by ya pkg from .config/yazi/package.toml (code lives in its own repo)
 .config/yazi/plugins/action-history.yazi/
 .config/yazi/plugins/sys-clipboard.yazi/
+.config/yazi/plugins/compress.yazi/
