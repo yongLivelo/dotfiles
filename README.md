@@ -149,7 +149,7 @@ agy plugin install https://github.com/DietrichGebert/ponytail
 
 # 4. workmux hooks (it rewrites .claude/settings.json and .gemini/config/hooks.json through the
 #    stow links): check the diff and keep the agent-notify entries (agents inside Neovim are muted by
-#    ~/.config/nvim/agent-bin/workmux, so workmux's own hooks can stay as written); Codex's go to
+#    codecompanion-agents.nvim's workmux shim, so workmux's own hooks can stay as written); Codex's go to
 #    ~/.codex/hooks.json (untracked): open Codex, type /hooks and trust them too
 workmux setup
 git -C ~/dotfiles diff
@@ -291,4 +291,4 @@ source .venv/bin/activate.fish
 
 ## 7. Tests
 
-Run `tests/trash.sh`, `tests/to_resolve.sh`, `tests/godot-nvim.sh`, `tests/vscode-task-gen.sh`, `tests/pre-commit.sh`, `tests/agent-skills-link.sh`, `tests/workmux-shim.sh`, `tests/agent-notify.sh` and `tests/scrollback.sh` from the repo root. The plugins in their own repos (codecompanion-agents.nvim, action-history.yazi, sys-clipboard.yazi) carry their own tests.
+Run `tests/trash.sh`, `tests/to_resolve.sh`, `tests/godot-nvim.sh`, `tests/vscode-task-gen.sh`, `tests/pre-commit.sh`, `tests/agent-skills-link.sh`, `tests/agent-notify.sh` and `tests/scrollback.sh` from the repo root. The plugins in their own repos (codecompanion-agents.nvim, action-history.yazi, sys-clipboard.yazi) carry their own tests.

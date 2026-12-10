@@ -44,18 +44,8 @@ git commit -m bad >/dev/null 2>&1
 status=$?
 check 1 "$status" 'broken staged script with an unstaged fix is rejected'
 
-# the workmux shim Neovim's agents run first on PATH is a shell script too
-git reset -q
-mkdir -p .config/nvim/agent-bin
-printf '#!/bin/sh\ncase x in\n' > .config/nvim/agent-bin/workmux
-git add .config/nvim/agent-bin/workmux
-git commit -m bad >/dev/null 2>&1
-status=$?
-check 1 "$status" 'bad agent-bin script is rejected'
-
 # a rename is staged as "R": it must still be checked (renaming a file to .env must not sneak it in)
 git reset -q
-rm -rf .config/nvim/agent-bin
 printf 'KEY=1\na\nb\nc\n' > notes.txt
 git add notes.txt
 git commit -qm notes >/dev/null 2>&1
