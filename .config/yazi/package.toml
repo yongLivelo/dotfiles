@@ -1,9 +1,4 @@
 [[plugin.deps]]
-use = "mihem/zoxide-add"
-rev = "fb8a7e5"
-hash = "191daf690be62f4bb39a3e71327476b9"
-
-[[plugin.deps]]
 use = "yongLivelo/sys-clipboard"
 rev = "e94a996"
 hash = "5a62f1de388a63fa2bceb2282596d69b"
