@@ -1,7 +1,7 @@
 [[plugin.deps]]
 use = "yongLivelo/action-history"
-rev = "aa89d9f"
-hash = "67a7b7a8440782d16ce0ef32d24bfa03"
+rev = "4d577f1"
+hash = "8209ee56eeab9a75d84e22f2ef3c9e37"
 
 [[plugin.deps]]
 use = "yongLivelo/sys-clipboard"
