@@ -1,4 +1,8 @@
 set -gx EDITOR nvim
+# environment.d only reaches the systemd session; a tmux server started outside it (SSH, before login) lacks it
+if not set -q FZF_DEFAULT_OPTS; and test -r ~/.config/environment.d/fzf.conf
+    set -gx FZF_DEFAULT_OPTS (string replace -rf '^FZF_DEFAULT_OPTS="(.*)"$' '$1' <~/.config/environment.d/fzf.conf)
+end
 fish_add_path -g "$HOME/.local/bin/"
 
 if type -q archlinux-java
