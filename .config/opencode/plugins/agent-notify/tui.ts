@@ -24,7 +24,14 @@ export default Plugin.define({
       return route.type === 'session' ? ctx.data.session.root(route.sessionID) : undefined;
     }
 
-    const folder = (sessionID: string) => ctx.data.session.get(ctx.data.session.root(sessionID))?.location?.directory;
+    // any throw (an API change) falls back to the TUI's folder: a label must never stop an alert
+    const folder = (sessionID: string): string | undefined => {
+      try {
+        return ctx.data.session.get(ctx.data.session.root(sessionID))?.location?.directory;
+      } catch {
+        return undefined;
+      }
+    };
 
     return ctx.data.listen(({ details: event }) => {
       switch (event.type) {
