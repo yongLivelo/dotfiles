@@ -7,8 +7,9 @@
 import { spawn } from 'node:child_process';
 import { Plugin } from '@opencode/plugin/tui';
 
-function notify(message: string) {
-  const child = spawn('agent-notify', ['OpenCode', message, process.cwd()], { stdio: 'ignore', detached: true });
+function notify(message: string, dir: string | undefined) {
+  // label with the session's folder: a TUI also opens sessions started in other worktrees of its project
+  const child = spawn('agent-notify', ['OpenCode', message, dir ?? process.cwd()], { stdio: 'ignore', detached: true });
   child.on('error', () => {}); // agent-notify missing: no alert, never a crash
   child.unref();
 }
@@ -22,6 +23,8 @@ export default Plugin.define({
       const route = ctx.ui.router.current();
       return route.type === 'session' ? ctx.data.session.root(route.sessionID) : undefined;
     }
+
+    const folder = (sessionID: string) => ctx.data.session.get(ctx.data.session.root(sessionID))?.location?.directory;
 
     return ctx.data.listen(({ details: event }) => {
       switch (event.type) {
@@ -37,14 +40,14 @@ export default Plugin.define({
         case 'session.execution.succeeded':
         case 'session.execution.failed':
           if (mine.has(event.data.sessionID)) {
-            notify(event.type === 'session.execution.failed' ? 'Failed' : 'Turn finished');
+            notify(event.type === 'session.execution.failed' ? 'Failed' : 'Turn finished', folder(event.data.sessionID));
           }
           return;
         case 'permission.asked':
-          if (mine.has(ctx.data.session.root(event.data.sessionID))) notify('Needs your input');
+          if (mine.has(ctx.data.session.root(event.data.sessionID))) notify('Needs your input', folder(event.data.sessionID));
           return;
         case 'form.created':
-          if (mine.has(ctx.data.session.root(event.data.form.sessionID))) notify('Needs your input');
+          if (mine.has(ctx.data.session.root(event.data.form.sessionID))) notify('Needs your input', folder(event.data.form.sessionID));
           return;
         case 'session.deleted':
           mine.delete(event.data.sessionID);

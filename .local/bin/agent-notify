@@ -5,6 +5,7 @@
 # Agents started by Neovim's CodeCompanion run with AGENT_NOTIFY=off; Neovim sends their alerts.
 [ "${AGENT_NOTIFY-}" = off ] && exit 0
 dir=${3:-$PWD}
+dir=${dir%/} # a trailing slash would leave no folder name
 command -v notify-send >/dev/null 2>&1 &&
   notify-send -a "$1" "$1" "$2 · ${dir##*/}" >/dev/null 2>&1
 exit 0
