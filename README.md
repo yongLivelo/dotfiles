@@ -56,6 +56,15 @@ sudo systemctl enable --now bluetooth
 sudo systemctl enable --now sshd.service
 ```
 
+### Tailscale
+
+```bash
+sudo pacman -S tailscale
+sudo systemctl enable --now tailscaled
+sudo tailscale up   # prints a login URL
+tailscale ip -4     # this machine's Tailscale IPv4
+```
+
 ### AUR (`yay`)
 
 ```bash
