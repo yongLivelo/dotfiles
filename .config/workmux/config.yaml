@@ -44,3 +44,5 @@ agent: opencode # Changes what <agent> resolves to (default: claude)
 panes:
   - command: "nvim -c \"lua require[[persistence]].load()\" -c CodeCompanionRestore -c 'wincmd t'"
     focus: true
+  - split: vertical # a shell under Neovim for tests, lazygit, git diff
+    size: 12
