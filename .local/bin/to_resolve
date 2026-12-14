@@ -135,10 +135,11 @@ encode() { # <input> <output> <format> [ffmpeg args...]
     failed=1
     return
   fi
-  # in place, replace the original; else ln refuses a file that appeared at $out during the encode
-  # (choose_output checked minutes ago), so a master exported meanwhile is never overwritten
+  # in place, replace the original; else mv refuses a file that appeared at $out during the encode
+  # (choose_output checked minutes ago), so a master exported meanwhile is never overwritten.
+  # Not ln: exFAT and FAT (camera cards) have no hard links.
   if { [ "$out" = "$f" ] && mv -f -- "$part" "$out"; } ||
-    { [ "$out" != "$f" ] && ln -- "$part" "$out" && rm -f -- "$part"; }; then
+    { [ "$out" != "$f" ] && mv -T --update=none-fail -- "$part" "$out"; }; then
     trap - EXIT INT TERM
     written["$out"]=1
     [ -z "$mode" ] || chmod "$mode" -- "$out" || failed=1
