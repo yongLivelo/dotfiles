@@ -26,10 +26,17 @@ toggle) want=$((1 - $(cat "$dev/inhibited"))) ;;
   ;;
 esac
 
-# don't lock yourself out: turning it off needs another keyboard attached
-if [ "$want" = 1 ] && ! cat "$inputs"/input*/name 2>/dev/null | grep -i keyboard | grep -qvxF "$name"; then
-  echo "laptop-kbd: no other keyboard attached, leaving it on" >&2
-  exit 1
+# don't lock yourself out: turning it off needs another keyboard attached. Ask udev, not the
+# name: many keyboards ("LXDDZ 2.4G Wireless Device") don't say "keyboard" in it
+if [ "$want" = 1 ]; then
+  other=
+  for d in "$inputs"/input*; do
+    [ "$d" != "$dev" ] && udevadm info -q property -p "$d" 2>/dev/null | grep -qx ID_INPUT_KEYBOARD=1 && other=1
+  done
+  [ -n "$other" ] || {
+    echo "laptop-kbd: no other keyboard attached, leaving it on" >&2
+    exit 1
+  }
 fi
 
 echo "$want" | pkexec tee "$dev/inhibited" >/dev/null || exit 1

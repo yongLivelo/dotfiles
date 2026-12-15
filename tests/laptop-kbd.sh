@@ -1,7 +1,8 @@
 #!/bin/bash
 
 # laptop-kbd against a fake /sys/class/input: on/off/toggle, bad args, missing keyboard,
-# and refusing to turn it off with no other keyboard attached. pkexec is a shim, never real.
+# and refusing to turn it off with no other keyboard attached (udev's ID_INPUT_KEYBOARD, not the
+# device name). pkexec and udevadm are shims, never real.
 # usage: tests/laptop-kbd.sh
 
 set -u
@@ -12,10 +13,17 @@ source "$repo/tests/lib.sh"
 
 mkdir -p "$work/bin" "$work/sys/input3" "$work/sys/input18"
 printf '#!/bin/sh\nexec "$@"\n' >"$work/bin/pkexec"
-chmod +x "$work/bin/pkexec"
+# udevadm info -q property -p <dir>: prints <dir>/udev, our stand-in for udev's properties
+cat >"$work/bin/udevadm" <<'SHIM'
+#!/bin/bash
+cat "${@: -1}/udev"
+SHIM
+chmod +x "$work/bin/pkexec" "$work/bin/udevadm"
 echo "AT Translated Set 2 keyboard" >"$work/sys/input3/name"
+echo ID_INPUT_KEYBOARD=1 >"$work/sys/input3/udev"
 echo 0 >"$work/sys/input3/inhibited"
-echo "Wireless 2.4G Dongle Keyboard" >"$work/sys/input18/name"
+echo "LXDDZ 2.4G Wireless Device" >"$work/sys/input18/name" # a keyboard without "keyboard" in its name
+printf 'ID_INPUT_KEY=1\nID_INPUT_KEYBOARD=1\n' >"$work/sys/input18/udev"
 
 run() { PATH="$work/bin:$PATH" LAPTOP_KBD_SYSFS="$work/sys" bash "$repo/.local/bin/laptop-kbd" "$@" 2>&1; }
 state() { cat "$work/sys/input3/inhibited"; }
@@ -36,6 +44,9 @@ check 2 "$?" 'bad argument exits 2'
 check 0 "$(state)" 'bad argument changes nothing'
 
 rm -r "$work/sys/input18"
+mkdir "$work/sys/input15"
+echo "Dongle Keyboard" >"$work/sys/input15/name" # named like a keyboard, but udev says it is not one
+echo ID_INPUT_MOUSE=1 >"$work/sys/input15/udev"
 run off >/dev/null
 check 1 "$?" 'off with no other keyboard fails'
 check 0 "$(state)" 'off with no other keyboard leaves it on'
