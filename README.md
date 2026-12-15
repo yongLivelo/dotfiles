@@ -237,6 +237,10 @@ Instances register sockets per project (startup config in `.config/nvim/lua/plug
 
 Run `.local/bin/vscode-task-gen [dir]` to create `.vscode/tasks.json` with a shell task; it prompts for the label, command, and working directory.
 
+### Laptop keyboard
+
+`laptop-kbd` toggles the built-in keyboard off and on (`laptop-kbd off` / `laptop-kbd on` to force one). `Mod+Alt+K` in niri runs it and shows the result as a notification. It asks for your password through Noctalia's polkit dialog (`polkit_agent = true`), refuses to turn the keyboard off when no other keyboard is attached, and a reboot always turns it back on. **Once it's off, only another keyboard (`Mod+Alt+K` or `laptop-kbd on`) or a restart turns it back on**; the notification says so too.
+
 ### Canva (offline PWA)
 
 Open [canva.com](https://www.canva.com/) in Chrome and install it as an app: menu → **Cast, save, and share → Install page as app** (or the install icon in the address bar). With Firefox, use the PWAsForFirefox extension, or `firefoxpwa runtime install` then `firefoxpwa site install https://www.canva.com/`.
@@ -320,4 +324,4 @@ source .venv/bin/activate.fish
 
 ## 7. Tests
 
-Run `tests/trash.sh`, `tests/to_resolve.sh`, `tests/godot-nvim.sh`, `tests/vscode-task-gen.sh`, `tests/pre-commit.sh`, `tests/agent-skills-link.sh`, `tests/agent-notify.sh` and `tests/scrollback.sh` from the repo root. The plugins in their own repos (codecompanion-agents.nvim, action-history.yazi, sys-clipboard.yazi) carry their own tests.
+Run `tests/trash.sh`, `tests/to_resolve.sh`, `tests/godot-nvim.sh`, `tests/laptop-kbd.sh`, `tests/vscode-task-gen.sh`, `tests/pre-commit.sh`, `tests/agent-skills-link.sh`, `tests/agent-notify.sh` and `tests/scrollback.sh` from the repo root. The plugins in their own repos (codecompanion-agents.nvim, action-history.yazi, sys-clipboard.yazi) carry their own tests.

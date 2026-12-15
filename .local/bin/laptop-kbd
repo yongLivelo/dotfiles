@@ -1,0 +1,36 @@
+#!/bin/bash
+
+# Turn the built-in laptop keyboard off or on with the kernel's input "inhibited" switch.
+# usage: laptop-kbd [on|off]   (no argument toggles). Asks for your password through polkit
+# (pkexec, so a niri key bind works too); a reboot always turns it back on.
+
+name="AT Translated Set 2 keyboard" # the i8042 built-in keyboard on most laptops
+inputs=${LAPTOP_KBD_SYSFS:-/sys/class/input}
+
+dev=
+for n in "$inputs"/input*/name; do
+  [ "$(cat "$n" 2>/dev/null)" = "$name" ] && dev=${n%/name}
+done
+[ -n "$dev" ] || {
+  echo "laptop-kbd: no \"$name\" found" >&2
+  exit 1
+}
+
+case ${1:-toggle} in
+on) want=0 ;;
+off) want=1 ;;
+toggle) want=$((1 - $(cat "$dev/inhibited"))) ;;
+*)
+  echo "usage: laptop-kbd [on|off]" >&2
+  exit 2
+  ;;
+esac
+
+# don't lock yourself out: turning it off needs another keyboard attached
+if [ "$want" = 1 ] && ! cat "$inputs"/input*/name 2>/dev/null | grep -i keyboard | grep -qvxF "$name"; then
+  echo "laptop-kbd: no other keyboard attached, leaving it on" >&2
+  exit 1
+fi
+
+echo "$want" | pkexec tee "$dev/inhibited" >/dev/null || exit 1
+[ "$want" = 1 ] && echo "laptop keyboard off: to turn it back on, use another keyboard or restart" || echo "laptop keyboard on"
