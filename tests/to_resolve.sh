@@ -4,8 +4,8 @@
 # (AAC, Opus, MP3) converted, PCM-only files skipped, AV1/VP9 video -> mkv,
 # idempotent skip, -d delete, TypeScript .ts skipped, a failed conversion exits non-zero, an
 # existing file never replaced by an output (not even one that appears during the encode), data
-# tracks never lost from an original (timecode rebuilt), chapters of an audio file or cover art, and
-# only real leftover .part files cleaned up.
+# tracks never lost from an original (timecode rebuilt), chapters of an audio file or cover art,
+# names with a colon, and only real leftover .part files cleaned up.
 # usage: tests/to_resolve.sh
 
 set -u
@@ -327,6 +327,17 @@ clip ./-dash.mp4
 status=$?
 check 0 "$status" 'leading-dash source exits 0'
 check yes "$(present ./-dash.mov)" 'leading-dash source is converted'
+
+# a colon in a name is not a protocol ("10:30.mp4", "Part2: x.mp4"): video, in place and audio-only
+mkdir -p "$work/colon"
+clip "$work/colon/10:30.mp4"
+clip "$work/colon/Part2: x.mov"
+ffmpeg -v error -f lavfi -i sine=duration=1 -y "$work/colon/take:1.mp3"
+( cd "$work/colon" && "$repo/.local/bin/to_resolve" >/dev/null 2>&1 )
+check 0 "$?" 'names with a colon exit 0'
+check pcm_s16le "$(codec a:0 "$work/colon/10:30.mov")" 'a video with a colon in its name is converted'
+check pcm_s16le "$(codec a:0 "$work/colon/Part2: x.mov")" 'a video with a colon in its name is converted in place'
+check pcm_s24le "$(codec a:0 "$work/colon/take:1.wav")" 'an audio file with a colon in its name is converted'
 
 # standalone audio: m4a (AAC) and mp3 -> pcm_s24le wav, then skipped on the next run
 ffmpeg -v error -f lavfi -i sine=frequency=440:duration=1 -c:a aac -y tone.m4a

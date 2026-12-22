@@ -52,8 +52,12 @@ sudo systemctl enable --now bluetooth
 
 ### SSH server
 
+Only your own account may log in; sshd lets every account with a password in by default, the `user` one from KDE Plasma below included.
+
 ```bash
-sudo systemctl enable --now sshd.service
+echo "AllowUsers $USER" | sudo tee /etc/ssh/sshd_config.d/10-allow.conf
+sudo systemctl enable sshd.service
+sudo systemctl restart sshd.service  # restart: a running sshd doesn't reread its config
 ```
 
 ### Tailscale
@@ -280,7 +284,7 @@ Log into Plasma once to configure:
 
 1. **Login screen:** Select wallpaper from `others/backgrounds/`.
 2. **Theme:** Breeze Dark.
-3. **User:** Create standard account `user` / `password`.
+3. **User:** Create standard account `user`; choose a strong password.
 4. **Mouse:** Acceleration Profile: **Flat**, Speed: `0.4`.
 
 ### DaVinci Resolve Studio 21
@@ -336,4 +340,4 @@ source .venv/bin/activate.fish
 
 ## 7. Tests
 
-Run `tests/trash.sh`, `tests/to_resolve.sh`, `tests/godot-nvim.sh`, `tests/laptop-kbd.sh`, `tests/vscode-task-gen.sh`, `tests/pre-commit.sh`, `tests/agent-skills-link.sh`, `tests/agent-notify.sh` and `tests/scrollback.sh` from the repo root. The plugins in their own repos (codecompanion-agents.nvim, action-history.yazi, sys-clipboard.yazi) carry their own tests.
+Run `tests/trash.sh`, `tests/to_resolve.sh`, `tests/godot-nvim.sh`, `tests/laptop-kbd.sh`, `tests/vscode-task-gen.sh`, `tests/pre-commit.sh`, `tests/agent-skills-link.sh`, `tests/agent-notify.sh`, `tests/scrollback.sh` and `tests/sesh-term.sh` from the repo root. The plugins in their own repos (codecompanion-agents.nvim, action-history.yazi, sys-clipboard.yazi) carry their own tests.
