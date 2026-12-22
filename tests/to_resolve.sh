@@ -1,11 +1,11 @@
 #!/bin/bash
 
-# to_resolve round trip: mp4 (h264+aac) -> mov (h264 copy + pcm_s16le), any non-PCM audio
+# to_resolve round trip: mp4 (h264+aac) -> mov (h264 copy + pcm_s24le), any non-PCM audio
 # (AAC, Opus, MP3) converted, PCM-only files skipped, AV1/VP9 video -> mkv,
 # idempotent skip, -d delete, TypeScript .ts skipped, a failed conversion exits non-zero, an
 # existing file never replaced by an output (not even one that appears during the encode), data
 # tracks never lost from an original (timecode rebuilt), chapters of an audio file or cover art,
-# names with a colon, and only real leftover .part files cleaned up.
+# names with a colon, 24-bit lossless audio unchanged, and only real leftover .part files cleaned up.
 # usage: tests/to_resolve.sh
 
 set -u
@@ -33,7 +33,7 @@ status=$?
 check 0 "$status" 'first run exits 0'
 check yes "$(present in.mov)" 'mp4 converted to mov'
 check h264 "$(codec v:0 in.mov)" 'video is stream-copied (h264)'
-check pcm_s16le "$(codec a:0 in.mov)" 'AAC audio converted to PCM'
+check pcm_s24le "$(codec a:0 in.mov)" 'AAC audio converted to PCM'
 check no "$(present in.mov.part)" '.part cleaned up'
 check yes "$(present in.mp4)" 'original kept without -d'
 
@@ -55,7 +55,7 @@ case $out in *"skip: noaac.mp4 (no audio to convert)"*) ;; *) echo "FAIL: PCM-on
 ffmpeg -v error -f lavfi -i testsrc=size=64x64:rate=10:duration=1 \
   -f lavfi -i sine=frequency=440:duration=1 -shortest -c:v libx264 -c:a libopus -y opus.mp4
 "$repo/.local/bin/to_resolve" >/dev/null 2>&1
-check pcm_s16le "$(codec a:0 opus.mov)" 'Opus audio converted to PCM'
+check pcm_s24le "$(codec a:0 opus.mov)" 'Opus audio converted to PCM'
 check h264 "$(codec v:0 opus.mov)" 'Opus clip video stream-copied'
 
 # VP9 video can't go in a .mov, so a webm becomes an mkv with PCM audio
@@ -63,7 +63,7 @@ ffmpeg -v error -f lavfi -i testsrc=size=64x64:rate=10:duration=1 \
   -f lavfi -i sine=frequency=440:duration=1 -shortest -c:v libvpx-vp9 -c:a libopus -y clip.webm
 "$repo/.local/bin/to_resolve" >/dev/null 2>&1
 check vp9 "$(codec v:0 clip.mkv)" 'VP9 video stream-copied into mkv'
-check pcm_s16le "$(codec a:0 clip.mkv)" 'webm Opus audio converted to PCM in mkv'
+check pcm_s24le "$(codec a:0 clip.mkv)" 'webm Opus audio converted to PCM in mkv'
 check no "$(present clip.mov)" 'no mov attempted for VP9'
 
 # an existing .mov is never replaced, not even by a newer source with the same name: it may be your
@@ -99,7 +99,7 @@ out=$("$repo/.local/bin/to_resolve")
 status=$?
 check 0 "$status" 'in-place run exits 0'
 check h264 "$(codec v:0 same.mov)" 'in-place mov video is stream-copied'
-check pcm_s16le "$(codec a:0 same.mov)" 'in-place mov audio is PCM'
+check pcm_s24le "$(codec a:0 same.mov)" 'in-place mov audio is PCM'
 check no "$(present same.mov.part)" 'in-place .part cleaned up'
 case $out in *"skip: same.mov"*) echo "FAIL: in-place mov was skipped"; fails=$((fails + 1)) ;; esac
 
@@ -115,7 +115,7 @@ out=$("$repo/.local/bin/to_resolve")
 status=$?
 check 0 "$status" 'in-place mkv run exits 0'
 check h264 "$(codec v:0 same.mkv)" 'in-place mkv video is stream-copied'
-check pcm_s16le "$(codec a:0 same.mkv)" 'in-place mkv audio is PCM'
+check pcm_s24le "$(codec a:0 same.mkv)" 'in-place mkv audio is PCM'
 check no "$(present same.mkv.part)" 'in-place mkv .part cleaned up'
 case $out in *"skip: same.mkv"*) echo "FAIL: in-place mkv was skipped"; fails=$((fails + 1)) ;; esac
 
@@ -137,7 +137,7 @@ ffmpeg -v error -f lavfi -i testsrc=size=64x64:rate=10:duration=1 \
 "$repo/.local/bin/to_resolve" >/dev/null
 status=$?
 check 0 "$status" 'mixed-audio run exits 0'
-check pcm_s16le "$(codec a:0 mixed.mov)" 'MP3 track converted to PCM'
+check pcm_s24le "$(codec a:0 mixed.mov)" 'MP3 track converted to PCM'
 check pcm_s24le "$(codec a:1 mixed.mov)" 'PCM track stream-copied'
 
 # an AAC audio track that fails the decode probe must be dropped, not fail the whole file
@@ -159,7 +159,7 @@ status=$?
 check 0 "$status" 'undecodable audio run exits 0'
 check 1 "$(ffprobe -v error -select_streams a -show_entries stream=index -of csv=p=0 "$work/bad-audio/tracks.mov" | wc -l)" \
   'undecodable audio track is dropped'
-check pcm_s16le "$(codec a:0 "$work/bad-audio/tracks.mov")" 'good audio track survives'
+check pcm_s24le "$(codec a:0 "$work/bad-audio/tracks.mov")" 'good audio track survives'
 
 # ...but a run that would replace or delete the original must not lose that track: skip, exit 1
 mkdir -p "$work/bad-inplace" "$work/bad-delete"
@@ -190,7 +190,7 @@ check yes "$(present "$work/data-delete/cam.ts")" 'data track with -d: original 
 check no "$(present "$work/data-delete/cam.mov")" 'data track with -d: no output written'
 out=$(cd "$work/data-keep" && "$repo/.local/bin/to_resolve" 2>&1)
 check 0 "$?" 'data track without -d: exits 0'
-check pcm_s16le "$(codec a:0 "$work/data-keep/cam.mov")" 'data track without -d: converted'
+check pcm_s24le "$(codec a:0 "$work/data-keep/cam.mov")" 'data track without -d: converted'
 case $out in *"dropping data tracks"*) ;; *) echo "FAIL: data track note missing: $out"; fails=$((fails + 1)) ;; esac
 ffmpeg -v error -f lavfi -i testsrc=size=64x64:rate=10:duration=1 -f lavfi -i sine=duration=1 -shortest \
   -c:v libx264 -c:a aac -timecode 01:00:00:00 -y "$work/timecode/tc.mov"
@@ -198,7 +198,7 @@ timecode() { ffprobe -v error -select_streams d -show_entries stream_tags=timeco
 tc=$(timecode "$work/timecode/tc.mov")
 ( cd "$work/timecode" && "$repo/.local/bin/to_resolve" >/dev/null 2>&1 )
 check 0 "$?" 'timecode mov: exits 0'
-check pcm_s16le "$(codec a:0 "$work/timecode/tc.mov")" 'timecode mov: converted in place'
+check pcm_s24le "$(codec a:0 "$work/timecode/tc.mov")" 'timecode mov: converted in place'
 check "$tc" "$(timecode "$work/timecode/tc.mov")" 'timecode mov: timecode kept'
 
 # cover art (a picture stream) isn't kept by any output: same rule as a data track
@@ -272,7 +272,7 @@ ffmpeg -v error -f lavfi -i sine=frequency=440:duration=1 -c:a aac -y podcast.mo
 out=$("$repo/.local/bin/to_resolve" 2>&1)
 status=$?
 check 0 "$status" 'audio-only mov second run exits 0'
-check pcm_s16le "$(codec a:0 podcast.mov)" 'audio-only mov is PCM'
+check pcm_s24le "$(codec a:0 podcast.mov)" 'audio-only mov is PCM'
 case $out in *"skip: podcast.mov (no audio to convert)"*) ;; *) echo "FAIL: audio-only mov skip output: $out"; fails=$((fails + 1)) ;; esac
 
 clip del.mp4
@@ -301,8 +301,8 @@ ffmpeg -v error -f lavfi -i color=c=blue:size=32x32:rate=5:duration=1 \
 "$repo/.local/bin/to_resolve" >/dev/null
 status=$?
 check 0 "$status" 'same-base sources run exits 0'
-check pcm_s16le "$(codec a:0 dual.mov)" 'first same-base source converted'
-check pcm_s16le "$(codec a:0 dual.m4v.mov)" 'second same-base source converted to a distinct name'
+check pcm_s24le "$(codec a:0 dual.mov)" 'first same-base source converted'
+check pcm_s24le "$(codec a:0 dual.m4v.mov)" 'second same-base source converted to a distinct name'
 check 32 "$(ffprobe -v error -select_streams v:0 -show_entries stream=width -of default=nw=1:nk=1 dual.m4v.mov)" \
   'distinct output holds the second source'
 
@@ -335,8 +335,8 @@ clip "$work/colon/Part2: x.mov"
 ffmpeg -v error -f lavfi -i sine=duration=1 -y "$work/colon/take:1.mp3"
 ( cd "$work/colon" && "$repo/.local/bin/to_resolve" >/dev/null 2>&1 )
 check 0 "$?" 'names with a colon exit 0'
-check pcm_s16le "$(codec a:0 "$work/colon/10:30.mov")" 'a video with a colon in its name is converted'
-check pcm_s16le "$(codec a:0 "$work/colon/Part2: x.mov")" 'a video with a colon in its name is converted in place'
+check pcm_s24le "$(codec a:0 "$work/colon/10:30.mov")" 'a video with a colon in its name is converted'
+check pcm_s24le "$(codec a:0 "$work/colon/Part2: x.mov")" 'a video with a colon in its name is converted in place'
 check pcm_s24le "$(codec a:0 "$work/colon/take:1.wav")" 'an audio file with a colon in its name is converted'
 
 # standalone audio: m4a (AAC) and mp3 -> pcm_s24le wav, then skipped on the next run
@@ -420,6 +420,17 @@ check 1 "$?" 'an output that appeared during the encode exits non-zero'
 check master "$(cat "$work/race/export.mov")" 'a file that appeared during the encode is not replaced'
 check yes "$(present "$work/race/export.mp4")" '-d keeps the source when its output could not be written'
 check "" "$(cd "$work/race" && ls ./*.part.* 2>/dev/null)" 'no .part left after a refused output'
+
+# 24-bit lossless audio keeps every bit when the original is replaced
+audio_md5() { ffmpeg -v error -i "$1" -map 0:a -c:a pcm_s24le -f md5 -; }
+mkdir -p "$work/lossless"
+ffmpeg -v error -f lavfi -i testsrc=size=64x64:rate=10:duration=1 \
+  -f lavfi -i 'aevalsrc=0.3*sin(2*PI*441.7*t):d=1' \
+  -c:v libx264 -c:a flac -sample_fmt s32 -bits_per_raw_sample 24 -y "$work/lossless/flac.mkv"
+before=$(audio_md5 "$work/lossless/flac.mkv")
+(cd "$work/lossless" && "$repo/.local/bin/to_resolve" >/dev/null 2>&1)
+check pcm_s24le "$(codec a:0 "$work/lossless/flac.mkv")" '24-bit FLAC converted to PCM in place'
+check "$before" "$(audio_md5 "$work/lossless/flac.mkv")" '24-bit FLAC audio is identical after the conversion'
 
 [ "$fails" = 0 ] && echo "ok: to_resolve"
 exit "$fails"
