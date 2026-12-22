@@ -33,7 +33,7 @@ sudo pacman -S base-devel pacman-contrib github-cli lazygit keychain \
 sudo pacman -S ttf-jetbrains-mono ttf-jetbrains-mono-nerd noto-fonts noto-fonts-cjk noto-fonts-emoji \
   mpv ffmpeg imagemagick easyeffects kdenlive audacity obs-studio haruna cava rnote \
   handbrake handbrake-cli \
-  imv gwenview zathura zathura-pdf-mupdf okular wl-clipboard wl-clip-persist wl-mirror satty grim slurp\
+  imv gwenview zathura zathura-pdf-mupdf okular wl-clipboard wtype wl-clip-persist wl-mirror satty grim slurp\
   firefox firefoxpwa telegram-desktop discord libreoffice-fresh godot
 ```
 
@@ -68,7 +68,7 @@ tailscale ip -4     # this machine's Tailscale IPv4
 ### AUR (`yay`)
 
 ```bash
-yay -S google-chrome sesh-bin python-pywalfox claude-code antigravity-cli zoom xdg-desktop-portal-termfilechooser peaclock xytz-bin
+yay -S google-chrome sesh-bin python-pywalfox claude-code antigravity-cli zoom xdg-desktop-portal-termfilechooser peaclock xytz-bin voxtype-bin
 ```
 
 ### Standalone Installers
@@ -223,6 +223,17 @@ ya pkg install
 - `Print` a region, `Shift+Print` all screens, `Ctrl+Print` the focused monitor: each opens in Satty (`grim`/`slurp`).
 - `Alt+Print` opens the image in the clipboard in Satty to edit it again (needs `wl-clipboard`; a notification says so when the clipboard holds no image).
 
+### Dictation (Voxtype)
+
+`Mod+D` in niri starts recording; press it again to stop, and the text is typed at the cursor. Speech is transcribed on this machine by Whisper `base.en` (English only). After stow, download the model and start the service:
+
+```bash
+voxtype setup --download
+systemctl --user enable --now voxtype
+```
+
+Settings are in `.config/voxtype/config.toml`; after changing them, run `systemctl --user restart voxtype`. `voxtype setup model` picks another model (a multilingual one for other languages), and `voxtype doctor` checks the setup.
+
 ### Godot
 
 In Editor → Editor Settings → **Text Editor → External**:
@@ -319,8 +330,9 @@ source .venv/bin/activate.fish
 7. Set up the AI agents in order: log in, third-party skills + `agent-skills-link`, plugins (+ Codex `/hooks`), `workmux setup` (§5 "AI agents").
 8. Authenticate GitHub CLI (`gh auth login`).
 9. Configure KDE Plasma settings (§5).
-10. Install Canva as an offline PWA (§5).
-11. Install DaVinci Resolve (§5).
+10. Download the Voxtype model and enable its service (§5 "Dictation").
+11. Install Canva as an offline PWA (§5).
+12. Install DaVinci Resolve (§5).
 
 ## 7. Tests
 

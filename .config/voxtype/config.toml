@@ -1,0 +1,13 @@
+# Only what matters here; every option: /etc/voxtype/config.toml or `voxtype configure`
+
+[hotkey]
+# niri's Mod+D runs `voxtype record toggle` instead
+enabled = false
+
+[whisper]
+model = "base.en"
+language = "en"
+
+[output.notification]
+# Mod+D is a toggle, so show when the microphone is on
+on_recording_start = true
