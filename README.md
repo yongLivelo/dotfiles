@@ -25,7 +25,7 @@ sudo pacman -Syu niri xwayland-satellite xdg-desktop-portal-gnome \
 # Development & tools (stylua and shellcheck are used by the pre-commit hook)
 sudo pacman -S base-devel pacman-contrib github-cli lazygit keychain \
   nodejs npm go rust zig clang jdk-openjdk uv dbeaver mariadb zed unzip zip\
-  texlive cairo pango python-matplotlib tk stylua shellcheck
+  texlive cairo pango python-matplotlib tk stylua shellcheck jq
 
 # Media, fonts & desktop apps
 # ttf-jetbrains-mono-nerd supplies the Nerd Font icons used by the fish prompt
