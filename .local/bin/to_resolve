@@ -136,6 +136,14 @@ encode() { # <input> <output> <format> [ffmpeg args...]
     failed=1
     return
   fi
+  # AIFF sizes are 32-bit and ffmpeg wraps them silently, so a larger file is broken
+  if [ "$fmt" = aiff ] && [ "$(stat -c %s -- "$part")" -gt 4294967295 ]; then
+    echo "skip: $f (over 4 GB as PCM, which an .aiff can't hold; convert it to .wav yourself)" >&2
+    rm -f -- "$part"
+    trap - EXIT INT TERM
+    failed=1
+    return
+  fi
   # in place, replace the original; else mv refuses a file that appeared at $out during the encode
   # (choose_output checked minutes ago), so a master exported meanwhile is never overwritten.
   # Not ln: exFAT and FAT (camera cards) have no hard links.
@@ -246,8 +254,9 @@ for f in *.mp3 *.aac *.m4a *.ogg *.opus *.flac *.wma *.wav *.aiff *.aif; do
   keeps_data "$f" chapters || continue
   keeps_cover "$f" || continue
   # AIFF is big-endian, so the muxer rejects little-endian PCM
-  [ "$fmt" = aiff ] && acodec=pcm_s24be || acodec=pcm_s24le
-  encode "$f" "$out" "$fmt" -map 0:a -c:a "$acodec"
+  # -rf64 auto: over 4 GB a plain .wav header is broken; smaller files stay plain .wav
+  if [ "$fmt" = aiff ]; then args=(-c:a pcm_s24be); else args=(-c:a pcm_s24le -rf64 auto); fi
+  encode "$f" "$out" "$fmt" -map 0:a "${args[@]}"
 done
 
 exit "$failed"

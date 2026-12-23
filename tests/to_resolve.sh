@@ -5,7 +5,8 @@
 # idempotent skip, -d delete, TypeScript .ts skipped, a failed conversion exits non-zero, an
 # existing file never replaced by an output (not even one that appears during the encode), data
 # tracks never lost from an original (timecode rebuilt), chapters of an audio file or cover art,
-# names with a colon, 24-bit lossless audio unchanged, and only real leftover .part files cleaned up.
+# names with a colon, 24-bit lossless audio unchanged, outputs over 4 GB (.wav can grow into
+# RF64, .aiff refused), and only real leftover .part files cleaned up.
 # usage: tests/to_resolve.sh
 
 set -u
@@ -431,6 +432,25 @@ before=$(audio_md5 "$work/lossless/flac.mkv")
 (cd "$work/lossless" && "$repo/.local/bin/to_resolve" >/dev/null 2>&1)
 check pcm_s24le "$(codec a:0 "$work/lossless/flac.mkv")" '24-bit FLAC converted to PCM in place'
 check "$before" "$(audio_md5 "$work/lossless/flac.mkv")" '24-bit FLAC audio is identical after the conversion'
+
+# over 4 GB a plain .wav header is broken: ffmpeg reserves a JUNK chunk, which becomes the RF64 one, only
+# with -rf64 auto. .aiff has no large form, so the original must stay (the shim grows the output, sparse)
+mkdir -p "$work/large/bin"
+ffmpeg -v error -f lavfi -i sine=duration=1 -y "$work/large/long.mp3"
+ffmpeg -v error -f lavfi -i sine=duration=1 -c:a adpcm_ima_qt -y "$work/large/long.aiff"
+aiff_hash=$(sha256sum "$work/large/long.aiff" | cut -d' ' -f1)
+cat >"$work/large/bin/ffmpeg" <<EOF
+#!/bin/bash
+"$real_ffmpeg" "\$@" || exit
+case \${!#} in *.aiff.part.*) truncate -s 4G "\${!#}" ;; esac
+EOF
+chmod +x "$work/large/bin/ffmpeg"
+out=$(cd "$work/large" && PATH="$work/large/bin:$PATH" "$repo/.local/bin/to_resolve" 2>&1)
+check 1 "$?" 'an .aiff over 4 GB exits 1'
+check "$aiff_hash" "$(sha256sum "$work/large/long.aiff" | cut -d' ' -f1)" 'an .aiff over 4 GB: original left as it was'
+check '' "$(compgen -G "$work/large/*.part*")" 'an .aiff over 4 GB: no .part left'
+case $out in *"over 4 GB"*) ;; *) echo "FAIL: .aiff size message missing: $out"; fails=$((fails + 1)) ;; esac
+check JUNK "$(head -c 200 "$work/large/long.wav" | grep -ao JUNK)" 'a .wav can grow into RF64'
 
 [ "$fails" = 0 ] && echo "ok: to_resolve"
 exit "$fails"
