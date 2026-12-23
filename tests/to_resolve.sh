@@ -4,7 +4,7 @@
 # (AAC, Opus, MP3) converted, PCM-only files skipped, AV1/VP9 video -> mkv,
 # idempotent skip, -d delete, TypeScript .ts skipped, a failed conversion exits non-zero, an
 # existing file never replaced by an output (not even one that appears during the encode), data
-# tracks never lost from an original (timecode rebuilt), chapters of an audio file or cover art,
+# tracks and Apple's tags never lost from an original (timecode rebuilt), chapters of an audio file or cover art,
 # names with a colon, 24-bit lossless audio unchanged, outputs over 4 GB (.wav can grow into
 # RF64, .aiff refused), a source ffmpeg can't read to the end kept, holes in the audio filled with
 # silence, recording and modified dates kept, and only real leftover .part files cleaned up.
@@ -202,6 +202,23 @@ tc=$(timecode "$work/timecode/tc.mov")
 check 0 "$?" 'timecode mov: exits 0'
 check pcm_s24le "$(codec a:0 "$work/timecode/tc.mov")" 'timecode mov: converted in place'
 check "$tc" "$(timecode "$work/timecode/tc.mov")" 'timecode mov: timecode kept'
+
+# Apple's own tags (GPS position, camera model) are dropped by the mov muxer: same rule; an mkv keeps them
+mkdir -p "$work/apple" "$work/apple-delete" "$work/apple-mkv"
+ffmpeg -v error -i in.mp4 -c copy -movflags use_metadata_tags -metadata com.apple.quicktime.model=iPhone -y "$work/apple/tagged.mov"
+cp "$work/apple/tagged.mov" "$work/apple-delete/tagged.mp4"
+ffmpeg -v error -i "$work/apple/tagged.mov" -c copy -y "$work/apple-mkv/tagged.mkv"
+model() { ffprobe -v error -show_entries format_tags -of default=nw=1 "$1" | grep -i '^TAG:com\.apple\.quicktime\.model=' | cut -d= -f2; }
+( cd "$work/apple" && "$repo/.local/bin/to_resolve" >/dev/null 2>&1 )
+check 1 "$?" 'Apple tags in place: exits 1'
+check iPhone "$(model "$work/apple/tagged.mov")" 'Apple tags in place: original left as it was'
+( cd "$work/apple-delete" && "$repo/.local/bin/to_resolve" -d >/dev/null 2>&1 )
+check 1 "$?" 'Apple tags with -d: exits 1'
+check iPhone "$(model "$work/apple-delete/tagged.mp4")" 'Apple tags with -d: original kept'
+( cd "$work/apple-mkv" && "$repo/.local/bin/to_resolve" >/dev/null 2>&1 )
+check 0 "$?" 'Apple tags in an mkv: exits 0'
+check pcm_s24le "$(codec a:0 "$work/apple-mkv/tagged.mkv")" 'Apple tags in an mkv: converted in place'
+check iPhone "$(model "$work/apple-mkv/tagged.mkv")" 'Apple tags in an mkv: kept'
 
 # cover art (a picture stream) isn't kept by any output: same rule as a data track
 mkdir -p "$work/cover-song" "$work/cover-mkv" "$work/cover-keep"

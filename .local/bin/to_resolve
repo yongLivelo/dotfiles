@@ -85,6 +85,10 @@ keeps_data() { # <source> [chapters]; returns 1 (after saying why) when the file
   local what=''
   ffprobe -v error -select_streams d -show_entries stream=codec_tag_string -of default=nw=1:nk=1 -- "file:$1" 2>/dev/null |
     grep -qv '^tmcd$' && what='data tracks'
+  # Apple's own tags (GPS position, camera model, local date): only an mkv output keeps them.
+  # Not -movflags use_metadata_tags: it writes the recording date twice, and a later ffmpeg run loses it
+  [ "$fmt" != matroska ] && ffprobe -v error -show_entries format_tags -of default=nw=1 -- "file:$1" 2>/dev/null |
+    grep -q '^TAG:com\.apple\.quicktime\.' && what="${what:+$what and }Apple tags"
   if [ -n "${2-}" ] && [ -n "$(ffprobe -v error -show_entries chapter=id -of csv=p=0 -- "file:$1" 2>/dev/null)" ]; then
     what=${what:+$what and }chapters
   fi
