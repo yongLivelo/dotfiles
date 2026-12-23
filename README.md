@@ -208,12 +208,12 @@ Then:
 
 One tool per level, and agents are Neovim chats (a CLI only for what a chat can't do):
 
-| Level | Tool | Key |
-| --- | --- | --- |
-| Project | tmux session (sesh) | `C-a C-a` |
-| Task | workmux worktree window (Neovim with only its chat, zoomed) | `C-a w a` |
-| Conversation | CodeCompanion chat | `<leader>ac` / `<leader>an` / `<leader>ah` |
-| Away from the desk | Agent Console (`~/Projects/agent-console`), the same agents on the phone | phone |
+| Level              | Tool                                                                     | Key                                        |
+| ------------------ | ------------------------------------------------------------------------ | ------------------------------------------ |
+| Project            | tmux session (sesh)                                                      | `C-a C-a`                                  |
+| Task               | workmux worktree window (Neovim with only its chat, zoomed)              | `C-a w a`                                  |
+| Conversation       | CodeCompanion chat                                                       | `<leader>ac` / `<leader>an` / `<leader>ah` |
+| Away from the desk | Agent Console (`~/Projects/agent-console`), the same agents on the phone | phone                                      |
 
 1. `C-a C-a`, pick the project: sesh opens `console` and `editor`, Neovim restores its chats.
 2. Small things (a question, a quick fix I review right away): `<leader>ac` in `editor`, on the main branch.
@@ -348,10 +348,15 @@ Before importing media, run `.local/bin/to_resolve [-d]` to stream-copy video an
 Create and verify a project with `uv` (system dependencies are in §2):
 
 ```bash
-uv init manimations
-cd manimations
+uv init my-project
+cd my-project
 uv add manim
 uv run manim checkhealth
+echo '
+[tool.pyright]
+venvPath = "."
+venv = ".venv"
+typeCheckingMode = "off"' >> pyproject.toml
 source .venv/bin/activate.fish
 ```
 
