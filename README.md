@@ -69,10 +69,24 @@ sudo tailscale up   # prints a login URL
 tailscale ip -4     # this machine's Tailscale IPv4
 ```
 
+### KDE Connect
+
+EndeavourOS's firewalld blocks KDE Connect by default, so phones never show up until its ports are opened:
+
+```bash
+sudo pacman -S kdeconnect
+sudo firewall-cmd --permanent --zone=public --add-service=kdeconnect
+sudo firewall-cmd --reload
+```
+
+Then pair from the phone, on the same network.
+
+Remote input (the phone as mouse and keyboard) needs `xdg-desktop-portal-luminous` (AUR, below): niri lacks the API the GNOME portal uses for it, so `.config/xdg-desktop-portal/niri-portals.conf` sends only RemoteDesktop to luminous.
+
 ### AUR (`yay`)
 
 ```bash
-yay -S google-chrome sesh-bin python-pywalfox claude-code antigravity-cli zoom xdg-desktop-portal-termfilechooser peaclock xytz-bin voxtype-bin
+yay -S google-chrome sesh-bin python-pywalfox claude-code antigravity-cli zoom xdg-desktop-portal-termfilechooser xdg-desktop-portal-luminous peaclock xytz-bin voxtype-bin
 ```
 
 ### Standalone Installers
@@ -229,14 +243,17 @@ ya pkg install
 
 ### Dictation (Voxtype)
 
-`Mod+D` in niri starts recording; press it again to stop, and the text is typed at the cursor. Speech is transcribed on this machine by Whisper `base.en` (English only). After stow, download the model and start the service:
+Hold `Mod+D` while you speak and release it: the text is typed at the cursor (60 s at most). Speech is transcribed on this machine by Cohere Transcribe (1.5 GB, set to English). Voxtype reads the key itself, since niri binds can't act on release, so your user must be in the `input` group (which lets every program you run read every keystroke). After stow, download the model and start the service:
 
 ```bash
-voxtype setup --download
+sudo usermod -aG input $USER  # log out and back in to apply
+voxtype setup --download --model cohere-transcribe-03-2026-Q4_K_M.gguf
 systemctl --user enable --now voxtype
 ```
 
-Settings are in `.config/voxtype/config.toml`; after changing them, run `systemctl --user restart voxtype`. `voxtype setup model` picks another model (a multilingual one for other languages), and `voxtype doctor` checks the setup.
+From the phone: KDE Connect commands fire once per tap, so there's no hold; a button toggles recording instead. It is saved per paired phone, so it isn't tracked here: after pairing, open KDE Connect on the PC, pick the phone, and in the Run commands plugin's settings add `Dictate (tap to start/stop)` with the command `voxtype record toggle`. On the phone it's under Run command; the laptop's mic records.
+
+Settings are in `.config/voxtype/config.toml`; after changing them, run `systemctl --user restart voxtype`. `voxtype setup model` picks another model, and `voxtype doctor` checks the setup. The service runs the GPU (Vulkan) build through `.config/systemd/user/voxtype.service.d/vulkan.conf`, which needs `vulkan-radeon` on this AMD laptop; delete that file to go back to the CPU.
 
 ### Godot
 
@@ -255,6 +272,20 @@ Run `.local/bin/vscode-task-gen [dir]` to create `.vscode/tasks.json` with a she
 ### Laptop keyboard
 
 `laptop-kbd` toggles the built-in keyboard off and on (`laptop-kbd off` / `laptop-kbd on` to force one). `Mod+Alt+K` in niri runs it and shows the result as a notification. It asks for your password through Noctalia's polkit dialog (`polkit_agent = true`), refuses to turn the keyboard off when no other keyboard is attached, and a reboot always turns it back on. **Once it's off, only another keyboard (`Mod+Alt+K` or `laptop-kbd on`) or a restart turns it back on**; the notification says so too.
+
+### Wi-Fi hotspot
+
+The access-point button in the Noctalia bar runs `hotspot`: click to share the Wi-Fi you're on (you stay connected), click again to stop; a notification shows the result. Right-click opens `wihotspot-gui` to set the name and password. Noctalia's own hotspot plugins go through NetworkManager, which can't run a hotspot and Wi-Fi together on this card (RTL8852BE).
+
+On a new machine, install it, then right-click the button, pick the Wi-Fi interface for both fields, set a name and password and create the hotspot once (saved in `/etc/create_ap.conf`):
+
+```bash
+yay -S linux-wifi-hotspot
+# only with firewalld: let the phones get an address and DNS
+sudo firewall-cmd --permanent --zone=nm-shared --add-interface=ap0 && sudo firewall-cmd --reload
+```
+
+It never asks for your password: the package's polkit rules let your user run `create_ap` as root without one. Don't add a rule that asks: `wihotspot-gui` calls it over and over, and three dismissed prompts lock your account for 10 minutes.
 
 ### Canva (offline PWA)
 
@@ -338,8 +369,8 @@ source .venv/bin/activate.fish
 10. Download the Voxtype model and enable its service (§5 "Dictation").
 11. Install Canva as an offline PWA (§5).
 12. Install DaVinci Resolve (§5).
-13. Want the phone in the workflow? Install the Agent Console app (`~/Projects/agent-console`, from `git@github.com:yongLivelo/agent-console.git`) to follow and answer the agents, and Lockout (`~/Projects/lockout`; no remote, so copy the folder from the old machine) to block apps and sites on both. Each README has the install steps; the phone reaches this machine over Tailscale (§2).
+13. Want the phone in the workflow? Install the Agent Console app (`~/Projects/agent-console`, from `git@github.com:yongLivelo/agent-console.git`) to follow and answer the agents, and Lockout (`~/Projects/lockout`, from the private `git@github.com:yongLivelo/lockout.git`) to block apps and sites on both. Each README has the install steps; the phone reaches this machine over Tailscale (§2).
 
 ## 7. Tests
 
-Run `tests/trash.sh`, `tests/to_resolve.sh`, `tests/godot-nvim.sh`, `tests/laptop-kbd.sh`, `tests/vscode-task-gen.sh`, `tests/pre-commit.sh`, `tests/agent-skills-link.sh`, `tests/agent-notify.sh`, `tests/scrollback.sh`, `tests/sesh-term.sh` and `tests/workmux-popups.sh` from the repo root. The plugins in their own repos (codecompanion-agents.nvim, action-history.yazi, sys-clipboard.yazi) carry their own tests.
+Run `tests/trash.sh`, `tests/to_resolve.sh`, `tests/godot-nvim.sh`, `tests/laptop-kbd.sh`, `tests/hotspot.sh`, `tests/vscode-task-gen.sh`, `tests/pre-commit.sh`, `tests/agent-skills-link.sh`, `tests/agent-notify.sh`, `tests/scrollback.sh`, `tests/sesh-term.sh` and `tests/workmux-popups.sh` from the repo root. The plugins in their own repos (codecompanion-agents.nvim, action-history.yazi, sys-clipboard.yazi) carry their own tests.

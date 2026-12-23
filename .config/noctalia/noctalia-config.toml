@@ -2,8 +2,8 @@
 background_opacity = 0.5
 capsule = true
 center = [ "clock", "clipboard" ]
-end = [ "tray", "network", "bluetooth", "volume", "brightness", "battery", "control-center" ]
-start = [ "launcher", "workspaces", "session", "Hibernate" ]
+end = [ "tray", "volume", "brightness", "battery", "control-center", "bluetooth", "network" ]
+start = [ "launcher", "workspaces", "session", "Hibernate", "hotspot" ]
 
 [location]
 auto_locate = true
@@ -41,6 +41,7 @@ widget_order = [ "lockscreen-login-box@DP-1", "lockscreen-login-box@HDMI-A-1", "
         show_keyboard_layout = true
         show_login_button = true
         show_media = true
+        show_media_controls = true
         show_password_reveal = true
         show_session_buttons = true
         show_unlock_hint = true
@@ -48,7 +49,7 @@ widget_order = [ "lockscreen-login-box@DP-1", "lockscreen-login-box@HDMI-A-1", "
 
     [lockscreen_widgets.widget."lockscreen-login-box@HDMI-A-1"]
     box_height = 196.0
-    box_width = 810.0
+    box_width = 720.0
     cx = 1280.0
     cy = 720.0
     output = "HDMI-A-1"
@@ -69,6 +70,7 @@ widget_order = [ "lockscreen-login-box@DP-1", "lockscreen-login-box@HDMI-A-1", "
         show_keyboard_layout = true
         show_login_button = true
         show_media = true
+        show_media_controls = true
         show_password_reveal = true
         show_session_buttons = true
         show_unlock_hint = true
@@ -97,10 +99,14 @@ widget_order = [ "lockscreen-login-box@DP-1", "lockscreen-login-box@HDMI-A-1", "
         show_keyboard_layout = true
         show_login_button = true
         show_media = true
+        show_media_controls = true
         show_password_reveal = true
         show_session_buttons = true
         show_unlock_hint = true
         show_weather = true
+
+[plugins]
+enabled = []
 
 [shell]
 corner_radius_scale = 1.1500000171363354
@@ -124,13 +130,13 @@ wallpaper_scheme = "m3-content"
 directory = "~/dotfiles/others/backgrounds"
 
     [wallpaper.default]
-    path = "~/dotfiles/others/backgrounds/tokyonight_original.png"
+    path = "/home/julio/dotfiles/others/backgrounds/tokyonight_original.png"
 
     [wallpaper.monitors.HDMI-A-1]
-    path = "~/dotfiles/others/backgrounds/tokyonight_original.png"
+    path = "/home/julio/dotfiles/others/backgrounds/tokyonight_original.png"
 
     [wallpaper.monitors.eDP-1]
-    path = "~/dotfiles/others/backgrounds/tokyonight_original.png"
+    path = "/home/julio/dotfiles/others/backgrounds/tokyonight_original.png"
 
 [widget.Hibernate]
 glyph = "hibernate"
@@ -141,6 +147,14 @@ type = "custom_button"
 
 [widget.clock]
 format = "{:%-I:%M %p, %a %b %d}"
+
+[widget.hotspot]
+glyph = "access-point"
+type = "custom_button"
+
+    [widget.hotspot.actions]
+    left = "exec hotspot"
+    right = "exec wihotspot-gui"
 
 [widget.network]
 show_label = false

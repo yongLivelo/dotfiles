@@ -1,0 +1,30 @@
+#!/bin/bash
+
+# Turn the Wi-Fi hotspot on or off, sharing the Wi-Fi this laptop stays connected to.
+# usage: hotspot   (toggles; the Noctalia bar button runs it). The result is a notification.
+# Name and password live in /etc/create_ap.conf (edit them in wihotspot-gui). It uses create_ap,
+# not NetworkManager, which puts a second Wi-Fi interface in client mode and so can't do both.
+
+log=${XDG_RUNTIME_DIR:?}/hotspot.log
+
+say() { notify-send -a Hotspot Hotspot "$1"; }
+ssid() { iw dev ap0 info 2>/dev/null | sed -n 's/^[[:space:]]*ssid //p'; } # set only while it broadcasts
+
+if [ -n "$(ssid)" ]; then
+  pkexec create_ap --stop ap0 >/dev/null || exit 1
+  for _ in {1..20}; do
+    [ -z "$(ssid)" ] && say "Off" && exit 0
+    sleep 0.5
+  done
+  say "Could not turn it off"
+  exit 1
+fi
+
+: >"$log" # made here, not by root, so the error below can be read
+pkexec create_ap --config /etc/create_ap.conf --daemon --logfile "$log" >/dev/null || exit 1
+for _ in {1..40}; do
+  [ -n "$(ssid)" ] && say "On: $(ssid)" && exit 0
+  sleep 0.5
+done
+say "Could not start: $(grep -a ERROR "$log" | tail -n 1). See $log"
+exit 1
