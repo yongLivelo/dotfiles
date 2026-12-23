@@ -203,7 +203,10 @@ for f in *.mp4 *.mov *.qt *.mkv *.webm *.avi *.m4v *.ts *.flv *.mpg *.mpeg *.wmv
   while IFS= read -r acodec; do
     if [[ $acodec != pcm_* ]]; then
       if ffmpeg -nostdin -v error -i "file:$f" -map "0:a:$i" -t 0.001 -c:a pcm_s16le -f null - >/dev/null 2>&1; then
-        maps+=(-map "0:a:$i" "-c:a:$out_a" pcm_s24le)
+        # aresample=async=1 fills holes (missing packets) with silence: PCM in .mov and .wav has no
+        # timestamps to keep them, so all sound after one would play too early. It acts once the sound is
+        # 0.1 s off, and also cuts sound whose timestamps overlap what came before
+        maps+=(-map "0:a:$i" "-c:a:$out_a" pcm_s24le "-filter:a:$out_a" aresample=async=1)
         out_a=$((out_a + 1))
       else
         dropped="$dropped #a:$i"
@@ -257,7 +260,7 @@ for f in *.mp3 *.aac *.m4a *.ogg *.opus *.flac *.wma *.wav *.aiff *.aif; do
   # AIFF is big-endian, so the muxer rejects little-endian PCM
   # -rf64 auto: over 4 GB a plain .wav header is broken; smaller files stay plain .wav
   if [ "$fmt" = aiff ]; then args=(-c:a pcm_s24be); else args=(-c:a pcm_s24le -rf64 auto); fi
-  encode "$f" "$out" "$fmt" -map 0:a "${args[@]}"
+  encode "$f" "$out" "$fmt" -map 0:a -af aresample=async=1 "${args[@]}"
 done
 
 exit "$failed"

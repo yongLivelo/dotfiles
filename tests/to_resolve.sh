@@ -6,8 +6,8 @@
 # existing file never replaced by an output (not even one that appears during the encode), data
 # tracks never lost from an original (timecode rebuilt), chapters of an audio file or cover art,
 # names with a colon, 24-bit lossless audio unchanged, outputs over 4 GB (.wav can grow into
-# RF64, .aiff refused), a source ffmpeg can't read to the end kept, and only real leftover .part
-# files cleaned up.
+# RF64, .aiff refused), a source ffmpeg can't read to the end kept, holes in the audio filled with
+# silence, and only real leftover .part files cleaned up.
 # usage: tests/to_resolve.sh
 
 set -u
@@ -461,6 +461,21 @@ check "$aiff_hash" "$(sha256sum "$work/large/long.aiff" | cut -d' ' -f1)" 'an .a
 check '' "$(compgen -G "$work/large/*.part*")" 'an .aiff over 4 GB: no .part left'
 case $out in *"over 4 GB"*) ;; *) echo "FAIL: .aiff size message missing: $out"; fails=$((fails + 1)) ;; esac
 check JUNK "$(head -c 200 "$work/large/long.wav" | grep -ao JUNK)" 'a .wav can grow into RF64'
+
+# a hole in the audio (packets missing from 1 s to 3 s) becomes silence: .mov and .wav don't keep it, so
+# the beep at 4 s would play at 2 s
+mkdir -p "$work/hole"
+ffmpeg -v error -f lavfi -i testsrc=size=64x64:rate=10:duration=6 \
+  -f lavfi -i "aevalsrc='if(gte(t,4),0.5*sin(2*PI*1000*t),0)':d=6" -af "aselect='not(between(t,1,3))'" \
+  -c:v libx264 -c:a aac -y "$work/hole/video.mp4"
+ffmpeg -v error -i "$work/hole/video.mp4" -map 0:a -c copy -y "$work/hole/audio.m4a"
+(cd "$work/hole" && "$repo/.local/bin/to_resolve" >/dev/null 2>&1)
+check 0 "$?" 'audio with a hole exits 0'
+for f in video.mov audio.wav; do
+  beep=$(ffmpeg -nostdin -i "$work/hole/$f" -map 0:a -af silencedetect=n=-30dB:d=0.3 -f null - 2>&1 |
+    sed -n 's/.*silence_end: \([0-9]*\.[0-9]\).*/\1/p')
+  check 4.0 "$beep" "a hole in the audio keeps the sound after it in sync ($f)"
+done
 
 [ "$fails" = 0 ] && echo "ok: to_resolve"
 exit "$fails"
