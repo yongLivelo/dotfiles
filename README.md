@@ -95,7 +95,7 @@ The AI agents' skills, plugins and hooks are set up after stow: see §5 "AI agen
 Repo root mirrors `$HOME`. Symlink all configs:
 
 ```bash
-git clone git@github.com:yongLivelo/dotfiles.git ~/dotfiles
+git clone https://github.com/yongLivelo/dotfiles.git ~/dotfiles  # HTTPS: no SSH key yet, §5 "Git & GitHub" switches to SSH
 cd ~/dotfiles
 git config core.hooksPath .githooks
 stow --no-folding .           # --restow to refresh, --delete to undo
@@ -269,6 +269,7 @@ While offline, edits save locally and sync when you reconnect. Work offline for 
 ```bash
 ssh-keygen -t ed25519 -C "<email>"  # skip if ~/.ssh/id_ed25519 exists
 gh auth login  # SSH -> uploads ~/.ssh/id_ed25519.pub -> paste token
+git -C ~/dotfiles remote set-url origin git@github.com:yongLivelo/dotfiles.git  # cloned over HTTPS in §3; push over SSH
 ```
 
 ### Files in `others/` (import by hand)
@@ -332,7 +333,7 @@ source .venv/bin/activate.fish
 5. Clone TPM and press `C-a I` in tmux (§4).
 6. Log in to Firefox sync, then import every file in `others/` (Vimium C settings, wallpapers, …) (§5 "Files in `others/`").
 7. Set up the AI agents in order: log in, third-party skills + `agent-skills-link`, plugins (+ Codex `/hooks`), `workmux setup` (§5 "AI agents").
-8. Authenticate GitHub CLI (`gh auth login`).
+8. Set up the SSH key and GitHub CLI, then point `~/dotfiles` at the SSH address (§5 "Git & GitHub").
 9. Configure KDE Plasma settings (§5).
 10. Download the Voxtype model and enable its service (§5 "Dictation").
 11. Install Canva as an offline PWA (§5).

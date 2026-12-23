@@ -49,7 +49,7 @@ Neovim runs.
 | `workmux wait` / `workmux status` | the same: Neovim sets its window's workmux status (`working`, `waiting`, `done`) |
 | `workmux capture <handle>` | `api chat/<chat>`: `status`, `messages` (the last 40, `role` `user` or `llm`, `text`) and `popup` |
 | `workmux send <handle> "<text>"` (incl. `/merge`) | `api chat/<chat>/send "$(json file.md)"`; a message sent during a turn is queued until it ends |
-| interrupt | `api chat/<chat>/stop` |
+| interrupt | `api chat/<chat>/stop '{}'` (the body makes it a POST) |
 
 A `waiting` agent has a `popup`: an approval or a question, `{ id, kind: "select" | "input",
 prompt, question, choices: [{ index, label }] }`. Show it to the user; answer only what they
