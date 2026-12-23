@@ -29,8 +29,6 @@ For each task, after writing all prompt files as `coordinator` says:
    `panes` config starts Neovim there, so a prompt would only be stored, never sent.
 2. **Its Neovim**: the pane is `workmux status <handle> --json` → `agents[0].pane_id`. Poll
    `api nvims` every second (up to 30 s) until an entry has that `pane`; its `pid` is the Neovim.
-   Then `tmux select-pane -t <pane>`: with `-b`, workmux leaves the shell pane under Neovim
-   focused, so the user would land there instead of in the chat.
 3. **A chat**: `api nvim/<pid>/new '{"agent":"<agent>"}'` → `{"result":"ok","chat":"<pid>-<bufnr>"}`.
    It replaces the chat that Neovim restored at start (one chat per Neovim); `{"result":"occupied",
    "why":...}` means that chat is busy: show the user `why`, never close it yourself.

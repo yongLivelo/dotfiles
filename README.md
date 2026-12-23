@@ -197,7 +197,7 @@ One tool per level, and agents are Neovim chats (a CLI only for what a chat can'
 | Level | Tool | Key |
 | --- | --- | --- |
 | Project | tmux session (sesh) | `C-a C-a` |
-| Task | workmux worktree window (Neovim + a shell under it) | `C-a w a` |
+| Task | workmux worktree window (Neovim with only its chat, zoomed) | `C-a w a` |
 | Conversation | CodeCompanion chat | `<leader>ac` / `<leader>an` / `<leader>ah` |
 | Away from the desk | Agent Console (`~/Projects/agent-console`), the same agents on the phone | phone |
 
@@ -205,7 +205,7 @@ One tool per level, and agents are Neovim chats (a CLI only for what a chat can'
 2. Small things (a question, a quick fix I review right away): `<leader>ac` in `editor`, on the main branch.
 3. Anything longer than a few minutes or touching many files: `C-a w a <name>`, type the prompt in the new window's chat, go back to my own work. Long work never runs in the window I'm coding in.
 4. Watch with the sidebar (`C-a C-t`) and alerts, not by checking windows.
-5. Done: review the diff in that window (the shell under Neovim: `lazygit`, tests), then `C-a w m` to merge or `C-a w r` to throw it away.
+5. Done: review the diff in that window (`<leader>az` leaves the zoom, `C-a "` opens a shell under it for `lazygit` or tests), then `C-a w m` to merge or `C-a w r` to throw it away.
 6. Three or more tasks at once: ask the main chat to split them up (`coordinator` with `nvim-subagents` makes the worktrees and chats); I answer their popups and review the merges.
 
 Agent Console: at the desk, ignore it. Before leaving, start the long tasks (step 3 or 6); on the phone, answer "needs you" cards and queue follow-ups. A new idea while away: Sessions → Open project → New → Neovim chat, and it's waiting in that project's Neovim when I'm back. Don't start CLI agents from the phone.
@@ -338,6 +338,7 @@ source .venv/bin/activate.fish
 10. Download the Voxtype model and enable its service (§5 "Dictation").
 11. Install Canva as an offline PWA (§5).
 12. Install DaVinci Resolve (§5).
+13. Want the phone in the workflow? Install the Agent Console app (`~/Projects/agent-console`, from `git@github.com:yongLivelo/agent-console.git`) to follow and answer the agents, and Lockout (`~/Projects/lockout`; no remote, so copy the folder from the old machine) to block apps and sites on both. Each README has the install steps; the phone reaches this machine over Tailscale (§2).
 
 ## 7. Tests
 
