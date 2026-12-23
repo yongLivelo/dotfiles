@@ -7,7 +7,7 @@
 # tracks never lost from an original (timecode rebuilt), chapters of an audio file or cover art,
 # names with a colon, 24-bit lossless audio unchanged, outputs over 4 GB (.wav can grow into
 # RF64, .aiff refused), a source ffmpeg can't read to the end kept, holes in the audio filled with
-# silence, and only real leftover .part files cleaned up.
+# silence, recording and modified dates kept, and only real leftover .part files cleaned up.
 # usage: tests/to_resolve.sh
 
 set -u
@@ -475,6 +475,25 @@ for f in video.mov audio.wav; do
   beep=$(ffmpeg -nostdin -i "$work/hole/$f" -map 0:a -af silencedetect=n=-30dB:d=0.3 -f null - 2>&1 |
     sed -n 's/.*silence_end: \([0-9]*\.[0-9]\).*/\1/p')
   check 4.0 "$beep" "a hole in the audio keeps the sound after it in sync ($f)"
+done
+
+# the recording date inside a video and the file's modified date survive, in place and with -d
+mkdir -p "$work/dates"
+for f in cam.mov screen.mkv phone.mp4; do
+  ffmpeg -v error -f lavfi -i testsrc=size=64x64:rate=10:duration=1 -f lavfi -i sine=duration=1 \
+    -c:v libx264 -c:a aac -metadata creation_time=2024-01-02T03:04:05Z -y "$work/dates/$f"
+done
+ffmpeg -v error -f lavfi -i sine=duration=1 -y "$work/dates/memo.mp3"
+touch -d @1704164645 "$work/dates"/*
+(cd "$work/dates" && "$repo/.local/bin/to_resolve" -d >/dev/null 2>&1)
+check 0 "$?" 'dated files exit 0'
+for f in cam.mov screen.mkv phone.mov; do
+  check pcm_s24le "$(codec a:0 "$work/dates/$f")" "a dated video is converted ($f)"
+  check 2024-01-02T03:04:05.000000Z "$(ffprobe -v error -show_entries format_tags=creation_time -of default=nw=1:nk=1 "$work/dates/$f")" \
+    "the recording date is kept ($f)"
+done
+for f in cam.mov screen.mkv phone.mov memo.wav; do
+  check 1704164645 "$(stat -c %Y "$work/dates/$f")" "the modified date is kept ($f)"
 done
 
 [ "$fails" = 0 ] && echo "ok: to_resolve"

@@ -131,7 +131,10 @@ encode() { # <input> <output> <format> [ffmpeg args...]
   trap 'rm -f -- "$part"; exit 1' EXIT INT TERM
   printf 'encoding: %s -> %s\n' "$f" "$out"
   # -xerror: without it a read error (failing card, half-copied .mp4) ends the output early with exit 0
-  if ! ffmpeg -nostdin -loglevel error -stats -n -xerror -i "file:$f" "$@" -f "${fmt:-${out##*.}}" "$outarg"; then
+  # -map_metadata 0: ffmpeg's default copy leaves out the recording date (creation_time)
+  # touch: the modified date is the only date some files have
+  if ! ffmpeg -nostdin -loglevel error -stats -n -xerror -i "file:$f" -map_metadata 0 "$@" -f "${fmt:-${out##*.}}" "$outarg" ||
+    ! touch -r "$f" -- "$part"; then
     rm -f -- "$part"
     trap - EXIT INT TERM
     failed=1
