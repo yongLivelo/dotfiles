@@ -6,7 +6,8 @@
 # existing file never replaced by an output (not even one that appears during the encode), data
 # tracks never lost from an original (timecode rebuilt), chapters of an audio file or cover art,
 # names with a colon, 24-bit lossless audio unchanged, outputs over 4 GB (.wav can grow into
-# RF64, .aiff refused), and only real leftover .part files cleaned up.
+# RF64, .aiff refused), a source ffmpeg can't read to the end kept, and only real leftover .part
+# files cleaned up.
 # usage: tests/to_resolve.sh
 
 set -u
@@ -432,6 +433,15 @@ before=$(audio_md5 "$work/lossless/flac.mkv")
 (cd "$work/lossless" && "$repo/.local/bin/to_resolve" >/dev/null 2>&1)
 check pcm_s24le "$(codec a:0 "$work/lossless/flac.mkv")" '24-bit FLAC converted to PCM in place'
 check "$before" "$(audio_md5 "$work/lossless/flac.mkv")" '24-bit FLAC audio is identical after the conversion'
+
+# a source that can't be read to the end (half-copied, or a failing card) is never replaced or deleted
+mkdir -p "$work/partial"
+ffmpeg -v error -f lavfi -i testsrc=size=64x64:rate=10:duration=5 -f lavfi -i sine=duration=5 \
+  -c:v libx264 -c:a aac -movflags +faststart -y "$work/partial/half.mp4"
+truncate -s "$(($(stat -c %s "$work/partial/half.mp4") / 2))" "$work/partial/half.mp4"
+(cd "$work/partial" && "$repo/.local/bin/to_resolve" -d >/dev/null 2>&1)
+check 1 "$?" 'a half-copied .mp4 exits 1'
+check half.mp4 "$(ls "$work/partial")" 'a half-copied .mp4 is kept with -d, with no output or .part left'
 
 # over 4 GB a plain .wav header is broken: ffmpeg reserves a JUNK chunk, which becomes the RF64 one, only
 # with -rf64 auto. .aiff has no large form, so the original must stay (the shim grows the output, sparse)

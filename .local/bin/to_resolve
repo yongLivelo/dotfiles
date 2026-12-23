@@ -130,7 +130,8 @@ encode() { # <input> <output> <format> [ffmpeg args...]
   # a signal must not leave a media file behind for Resolve to pick up
   trap 'rm -f -- "$part"; exit 1' EXIT INT TERM
   printf 'encoding: %s -> %s\n' "$f" "$out"
-  if ! ffmpeg -nostdin -loglevel error -stats -n -i "file:$f" "$@" -f "${fmt:-${out##*.}}" "$outarg"; then
+  # -xerror: without it a read error (failing card, half-copied .mp4) ends the output early with exit 0
+  if ! ffmpeg -nostdin -loglevel error -stats -n -xerror -i "file:$f" "$@" -f "${fmt:-${out##*.}}" "$outarg"; then
     rm -f -- "$part"
     trap - EXIT INT TERM
     failed=1
