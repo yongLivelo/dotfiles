@@ -64,7 +64,7 @@ return {
         sources = {
           files = { hidden = true },
           grep = { hidden = true },
-          explore = { hidden = true },
+          explorer = { hidden = true },
           git_status = {
             confirm = function(picker, item)
               if not item then
