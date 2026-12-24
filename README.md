@@ -159,7 +159,7 @@ git clone https://github.com/tmux-plugins/tpm ~/.tmux/plugins/tpm
 
 ### AI agents: OpenCode, Claude Code, Antigravity (`agy`) & Codex
 
-On a new machine, after stow (§3), run these once and in this order. Stow alone already gives every agent your own skills (`/push`, `socratic-tutor`, `nvim-subagents` in `~/.agents/skills`; `nvim-subagents` makes an orchestrating agent dispatch tasks as Neovim CodeCompanion chats in workmux worktrees, through Agent Console (`~/Projects/agent-console`)'s API), the global rules, keybindings, themes, notification hooks (all four alert through `agent-notify`; OpenCode through its tracked `plugins/agent-notify` TUI plugin) and the list of plugins to enable; these steps add what is not in the repo. Nothing is linked automatically after that: rerun `agent-skills-link` whenever you add or remove a skill. All four get the same MCP servers (Context7, Playwright with your installed Chrome, DaVinci Resolve); OpenCode, agy and Codex read them from the repo, Claude and Resolve's Python env need step 5.
+On a new machine, after stow (§3), run these once and in this order, in `bash` (type `bash` first: fish can't run the `for` loop in step 4). Stow alone already gives every agent your own skills (`/push`, `socratic-tutor`, `nvim-subagents` in `~/.agents/skills`; `nvim-subagents` makes an orchestrating agent dispatch tasks as Neovim CodeCompanion chats in workmux worktrees, through Agent Console (`~/Projects/agent-console`)'s API), the global rules, keybindings, themes, notification hooks (all four alert through `agent-notify`; OpenCode through its tracked `plugins/agent-notify` TUI plugin) and the list of plugins to enable; these steps add what is not in the repo. Nothing is linked automatically after that: rerun `agent-skills-link` whenever you add or remove a skill. All four get the same MCP servers (Context7, Playwright with your installed Chrome, DaVinci Resolve); OpenCode, agy and Codex read them from the repo, Claude and Resolve's Python env need step 5.
 
 ```bash
 # 1. log in to each agent
@@ -174,7 +174,7 @@ cp -r /tmp/mattpocock-skills/skills/{engineering,productivity}/*/ ~/.agents/skil
 agent-skills-link
 
 # 3. fetch superpowers and ponytail (the stowed configs only enable them; OpenCode installs its
-#    npm plugins from opencode.jsonc on first start, so nothing to run for it)
+#    npm plugins from opencode.jsonc on first start, which takes about a minute, so nothing to run for it)
 claude plugin marketplace add DietrichGebert/ponytail
 claude plugin install superpowers@claude-plugins-official
 claude plugin install ponytail@ponytail
@@ -200,13 +200,23 @@ agent-skills-link
 # 5. MCP: Resolve's Python env in ~/.local/share/davinci-resolve-mcp (writes no agent configs),
 #    then the servers for Claude, which keeps them in ~/.claude.json (not in the repo)
 #    (Playwright MCP is pinned to one version in all four configs; bump it in all four on purpose)
+#    Before Resolve is installed, setup ends with "Setup incomplete": fine, the server works once it is.
+#    Any `npx davinci-resolve-mcp` command, even --help, first updates an older install to the newest version
 npx davinci-resolve-mcp setup --clients manual --update-policy never
 claude mcp add -s user -t http context7 https://mcp.context7.com/mcp
 claude mcp add -s user playwright -- npx -y @playwright/mcp@0.0.86
 claude mcp add -s user davinci-resolve -e RESOLVE_SCRIPT_API=/opt/resolve/Developer/Scripting \
   -e RESOLVE_SCRIPT_LIB=/opt/resolve/libs/Fusion/fusionscript.so -e PYTHONPATH=/opt/resolve/Developer/Scripting/Modules \
   -- sh -c 'exec "$HOME/.local/share/davinci-resolve-mcp/venv/bin/python" "$HOME/.local/share/davinci-resolve-mcp/src/server.py"'
+
+# 6. check: each lists context7, playwright and davinci-resolve (OpenCode says "No MCP servers
+#    configured" the first time, while it starts them: run it again); in agy, type /mcp
+cd ~/dotfiles && claude mcp list; codex mcp list; opencode mcp list
+#    and each lists superpowers and ponytail
+claude plugin list; codex plugin list | grep installed; opencode plugin list; agy plugin list
 ```
+
+If Claude loses its MCP servers (`~/.claude.json` was reset or recreated), run the three `claude mcp add` commands of step 5 again and restart Claude.
 
 Then:
 
@@ -378,7 +388,7 @@ source .venv/bin/activate.fish
 4. Run standalone installers (oh-my-posh, workmux, ACP adapters) and set `chsh -s /usr/bin/fish` (§2, §4); `ya pkg install` for the yazi plugins (§5 "Yazi").
 5. Clone TPM and press `C-a I` in tmux (§4).
 6. Log in to Firefox sync, then import every file in `others/` (Vimium C settings, wallpapers, …) (§5 "Files in `others/`").
-7. Set up the AI agents in order: log in, third-party skills + `agent-skills-link`, plugins (+ Codex `/hooks`), `workmux setup` (§5 "AI agents").
+7. Set up the AI agents in order: log in, third-party skills + `agent-skills-link`, plugins (+ Codex `/hooks`), `workmux setup`, MCP servers, then the check in step 6 (§5 "AI agents").
 8. Set up the SSH key and GitHub CLI, then point `~/dotfiles` at the SSH address (§5 "Git & GitHub").
 9. Configure KDE Plasma settings (§5).
 10. Download the Voxtype model and enable its service (§5 "Dictation").
