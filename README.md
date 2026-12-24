@@ -2,6 +2,16 @@
 
 Machine rebuild guide for EndeavourOS.
 
+## How my projects fit together
+
+Three projects of mine are part of this setup. Each has its own repo, and each README says what it needs.
+
+| Project | What it is | Works with |
+| --- | --- | --- |
+| [codecompanion-agents.nvim](https://github.com/yongLivelo/codecompanion-agents.nvim) | AI agent chats in Neovim | works on its own; workmux optional |
+| [agent-console](https://github.com/yongLivelo/agent-console) | those chats, the agent CLIs and tmux on the phone | needs tmux and Tailscale; its Sessions list needs codecompanion-agents.nvim |
+| lockout (private for now) | site and app blocker for Android and Linux | works on its own; its Android app can open agent-console |
+
 ## 1. OS Installation
 
 Install EndeavourOS (Titan Nova) with graphical defaults. Set timezone and sync clock:
