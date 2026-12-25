@@ -1,30 +1,95 @@
 #!/bin/bash
 
 # Turn the Wi-Fi hotspot on or off, sharing the Wi-Fi this laptop stays connected to.
-# usage: hotspot   (toggles; the Noctalia bar button runs it). The result is a notification.
+# usage: hotspot   (toggles; the Noctalia bar runs it). The result is a notification.
 # Name and password live in /etc/create_ap.conf (edit them in wihotspot-gui). It uses create_ap,
 # not NetworkManager, which puts a second Wi-Fi interface in client mode and so can't do both.
+#
+# A hotspot doesn't survive the Wi-Fi going away: the card has one channel, so a running hotspot
+# keeps the laptop from joining a network on another one, and a phone that stayed on it gets no
+# internet once the Wi-Fi is back. So as long as the hotspot is wanted, "hotspot keep" runs as the
+# user service "hotspot": it turns create_ap off without Wi-Fi and on again with it.
 
+conf=${HOTSPOT_CONF:-/etc/create_ap.conf}
 log=${XDG_RUNTIME_DIR:?}/hotspot.log
 
 say() { notify-send -a Hotspot Hotspot "$1"; }
+exists() { iw dev ap0 info >/dev/null 2>&1; }
 ssid() { iw dev ap0 info 2>/dev/null | sed -n 's/^[[:space:]]*ssid //p'; } # set only while it broadcasts
 
-if [ -n "$(ssid)" ]; then
-  pkexec create_ap --stop ap0 >/dev/null || exit 1
-  for _ in {1..20}; do
-    [ -z "$(ssid)" ] && say "Off" && exit 0
-    sleep 0.5
+# the route is there once the laptop has an address, and says "linkdown" as soon as the signal is lost
+online() { ip route show default dev "$net" 2>/dev/null | grep -qv linkdown; }
+running() { [ -n "$(jobs -r)" ]; } # create_ap, the only job
+# create_ap doesn't hear --stop until it has made ap0, so ask until it's gone
+stop() { while running && pkexec create_ap --stop $! >/dev/null; do sleep 1; done; }
+
+keep() {
+  net=$(sed -n 's/^INTERNET_IFACE=//p' "$conf")
+  [ -n "$net" ] || { say "Not set up yet: no INTERNET_IFACE in $conf"; exit 1; }
+  waiting=${RUNTIME_DIRECTORY:?}/waiting # the bar reads this
+  told=''
+  fails=0
+  : >"$log"
+  trap 'stop; exit 0' TERM
+  while :; do
+    if ! online; then
+      touch "$waiting"
+      [ -n "$told" ] || say "Waiting for $net to connect"
+      until online; do sleep 2; done
+      rm "$waiting"
+    fi
+    exists && exit # started in wihotspot-gui in the meantime
+    SECONDS=0
+    pkexec create_ap --config "$conf" >>"$log" 2>&1 &
+    # look twice: the Wi-Fi is away for a moment when it changes from one access point to another
+    while running && { online || { sleep 2 && online; }; }; do
+      if [ -z "$told" ]; then
+        told=$(ssid)
+        [ -z "$told" ] || say "On: $told"
+      fi
+      sleep 1
+    done
+    if running; then
+      stop
+      continue
+    fi
+    wait $!
+    case $? in
+    0 | 126) exit 0 ;; # stopped in wihotspot-gui or a terminal, or the password prompt was cancelled
+    esac
+    online || continue # the Wi-Fi took it along
+    [ "$SECONDS" -gt 60 ] && fails=0
+    [ $((fails += 1)) -lt 3 ] || break
+    sleep 2
   done
-  say "Could not turn it off"
+  say "Could not start: $(grep -aE '^(ERROR|Error):' "$log" | tail -n 1). See $log"
+  exit 1
+}
+
+if [ "$1" = keep ]; then
+  keep
+elif [ -e "$XDG_RUNTIME_DIR/hotspot" ] || exists; then # the service's folder is there while it runs
+  systemctl --user stop hotspot 2>/dev/null
+  if exists; then # started in wihotspot-gui or a terminal
+    pkexec create_ap --stop ap0 >/dev/null || exit 1
+    for _ in {1..20}; do
+      exists || break
+      sleep 0.5
+    done
+  fi
+  if exists; then
+    say "Could not turn it off"
+    exit 1
+  fi
+  say "Off"
+else
+  # for up to a second after "Off" a "sleep" of create_ap is still in the old service, and systemd
+  # refuses a new one
+  for _ in {1..20}; do
+    systemd-run --user --quiet --collect --unit=hotspot -p RuntimeDirectory=hotspot -p TimeoutStopSec=20 "$0" keep && exit
+    [ -e "$XDG_RUNTIME_DIR/hotspot" ] && exit # a click at the same time was first
+    sleep 0.1
+  done 2>/dev/null
+  say "Could not start: systemd refuses it"
   exit 1
 fi
-
-: >"$log" # made here, not by root, so the error below can be read
-pkexec create_ap --config /etc/create_ap.conf --daemon --logfile "$log" >/dev/null || exit 1
-for _ in {1..40}; do
-  [ -n "$(ssid)" ] && say "On: $(ssid)" && exit 0
-  sleep 0.5
-done
-say "Could not start: $(grep -a ERROR "$log" | tail -n 1). See $log"
-exit 1

@@ -306,11 +306,19 @@ Run `.local/bin/vscode-task-gen [dir]` to create `.vscode/tasks.json` with a she
 
 `laptop-kbd` toggles the built-in keyboard off and on (`laptop-kbd off` / `laptop-kbd on` to force one). `Mod+Alt+K` in niri runs it and shows the result as a notification. It asks for your password through Noctalia's polkit dialog (`polkit_agent = true`), refuses to turn the keyboard off when no other keyboard is attached, and a reboot always turns it back on. **Once it's off, only another keyboard (`Mod+Alt+K` or `laptop-kbd on`) or a restart turns it back on**; the notification says so too.
 
+### Noctalia bar
+
+- The power button's menu has **Hibernate** (key `6`) and **Screen Off** (key `7`; any key or a move of the mouse turns it on again) besides Noctalia's own entries (`1` to `5`). The lock screen has them too.
+- The Wi-Fi icon: left-click opens the network panel, where you also disconnect and reconnect; right-click turns the hotspot on or off; middle-click (three fingers on the touchpad) opens the hotspot's settings (next section).
+- What you change in Noctalia's settings window lands in `~/.local/state/noctalia/settings.toml`, which wins over `.config/noctalia/noctalia-config.toml`. If a change in the repo's file doesn't show up, move `settings.toml` away: `mv ~/.local/state/noctalia/settings.toml{,.old}` (Noctalia reloads by itself).
+
 ### Wi-Fi hotspot
 
-The access-point button in the Noctalia bar runs `hotspot`: click to share the Wi-Fi you're on (you stay connected), click again to stop; a notification shows the result. Right-click opens `wihotspot-gui` to set the name and password. Noctalia's own hotspot plugins go through NetworkManager, which can't run a hotspot and Wi-Fi together on this card (RTL8852BE).
+Right-click the Wi-Fi icon in the Noctalia bar to share the Wi-Fi you're on (you stay connected), and again to stop; it runs `hotspot`, and a notification shows the result. An icon next to it shows the hotspot, however it was started: blue is on, an open circle is starting or stopping, red and crossed out is waiting for the Wi-Fi, and no icon is off. Clicking that icon turns the hotspot off too. Middle-click the Wi-Fi icon to open `wihotspot-gui` and set the name and password. Noctalia's own hotspot plugins go through NetworkManager, which can't run a hotspot and Wi-Fi together on this card (RTL8852BE).
 
-On a new machine, install it, then right-click the button, pick the Wi-Fi interface for both fields, set a name and password and create the hotspot once (saved in `/etc/create_ap.conf`):
+It stays on until you turn it off. When the Wi-Fi drops, you change networks or the laptop sleeps, the hotspot goes off and comes back by itself with the Wi-Fi, and the phone rejoins it, usually within 20 seconds. It can't run without Wi-Fi: the card has one channel, so a running hotspot would keep the laptop from joining a network on another one. Turned on without Wi-Fi, it waits for it. After three failed starts in a row it gives up, and the notification says why (log: `$XDG_RUNTIME_DIR/hotspot.log`). It runs as the user service `hotspot`; one created in `wihotspot-gui` can be turned off the same way, but doesn't repair itself.
+
+On a new machine, install it, then middle-click the Wi-Fi icon, pick the Wi-Fi interface for both fields, set a name and password and create the hotspot once (saved in `/etc/create_ap.conf`); stop it there and use the Wi-Fi icon from then on:
 
 ```bash
 yay -S linux-wifi-hotspot

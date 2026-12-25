@@ -2,8 +2,12 @@
 background_opacity = 0.5
 capsule = true
 center = [ "clock", "clipboard" ]
-end = [ "tray", "volume", "brightness", "battery", "control-center", "bluetooth", "network" ]
-start = [ "launcher", "workspaces", "session", "Hibernate", "hotspot" ]
+end = [ "tray", "volume", "brightness", "battery", "control-center", "bluetooth", "group:wifi" ]
+start = [ "launcher", "workspaces", "session" ]
+
+    [[bar.default.capsule_group]]
+    id = "wifi"
+    members = [ "hotspot", "network" ]
 
 [location]
 auto_locate = true
@@ -106,7 +110,7 @@ widget_order = [ "lockscreen-login-box@DP-1", "lockscreen-login-box@HDMI-A-1", "
         show_weather = true
 
 [plugins]
-enabled = []
+enabled = [ "dotfiles/hotspot" ]
 
 [shell]
 corner_radius_scale = 1.1500000171363354
@@ -115,6 +119,41 @@ polkit_agent = true
 
     [shell.panel]
     transparency_mode = "glass"
+
+    [[shell.session.actions]]
+    action = "lock"
+    shortcut = "1"
+
+    [[shell.session.actions]]
+    action = "logout"
+    shortcut = "2"
+
+    [[shell.session.actions]]
+    action = "lock_and_suspend"
+    shortcut = "3"
+
+    [[shell.session.actions]]
+    action = "reboot"
+    shortcut = "4"
+
+    [[shell.session.actions]]
+    action = "shutdown"
+    shortcut = "5"
+    variant = "destructive"
+
+    [[shell.session.actions]]
+    action = "command"
+    command = "systemctl hibernate"
+    glyph = "hibernate"
+    label = "Hibernate"
+    shortcut = "6"
+
+    [[shell.session.actions]]
+    action = "command"
+    command = "noctalia msg dpms-off"
+    glyph = "device-desktop-off"
+    label = "Screen Off"
+    shortcut = "7"
 
 [theme]
 builtin = "Tokyo-Night"
@@ -138,19 +177,11 @@ directory = "~/dotfiles/others/backgrounds"
     [wallpaper.monitors.eDP-1]
     path = "/home/julio/dotfiles/others/backgrounds/tokyonight_original.png"
 
-[widget.Hibernate]
-glyph = "hibernate"
-type = "custom_button"
-
-    [widget.Hibernate.actions]
-    left = "exec systemctl hibernate"
-
 [widget.clock]
 format = "{:%-I:%M %p, %a %b %d}"
 
 [widget.hotspot]
-glyph = "access-point"
-type = "custom_button"
+type = "dotfiles/hotspot:status"
 
     [widget.hotspot.actions]
     left = "exec hotspot"
@@ -158,3 +189,7 @@ type = "custom_button"
 
 [widget.network]
 show_label = false
+
+    [widget.network.actions]
+    middle = "exec wihotspot-gui"
+    right = "exec hotspot"

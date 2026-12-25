@@ -1,0 +1,9 @@
+id = "dotfiles/hotspot"
+name = "Hotspot"
+version = "1.0.0"
+plugin_api = 3
+description = "Shows in the bar whether the hotspot of ~/.local/bin/hotspot is on."
+
+[[widget]]
+id = "status"
+entry = "widget.luau"
