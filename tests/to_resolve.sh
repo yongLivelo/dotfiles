@@ -4,7 +4,8 @@
 # (AAC, Opus, MP3) converted, PCM-only files skipped, AV1/VP9 video -> mkv,
 # idempotent skip, -d delete, TypeScript .ts skipped, a failed conversion exits non-zero, an
 # existing file never replaced by an output (not even one that appears during the encode), data
-# tracks and Apple's tags never lost from an original (timecode rebuilt), chapters of an audio file or cover art,
+# tracks and a phone's own tags (Apple, Android) never lost from an original (timecode and a video's
+# chapters rebuilt), nor chapters of an audio file or cover art,
 # names with a colon, 24-bit lossless audio unchanged, outputs over 4 GB (.wav can grow into
 # RF64, .aiff refused), a source ffmpeg can't read to the end kept, holes in the audio filled with
 # silence, recording and modified dates kept, and only real leftover .part files cleaned up.
@@ -220,6 +221,23 @@ check 0 "$?" 'Apple tags in an mkv: exits 0'
 check pcm_s24le "$(codec a:0 "$work/apple-mkv/tagged.mkv")" 'Apple tags in an mkv: converted in place'
 check iPhone "$(model "$work/apple-mkv/tagged.mkv")" 'Apple tags in an mkv: kept'
 
+# Android's own tags (camera model, slow-motion frame rate) follow the same rule, but not its version
+# number or a normal frame rate: ordinary clips have them. The GPS position is kept, as the mov muxer
+# knows that tag
+mkdir -p "$work/android" "$work/android-normal"
+ffmpeg -v error -i in.mp4 -c copy -movflags use_metadata_tags -metadata com.android.version=16 \
+  -metadata com.android.capture.fps=30.000000 -metadata location=+01.0000+002.0000/ -y "$work/android-normal/phone.mp4"
+ffmpeg -v error -i "$work/android-normal/phone.mp4" -c copy -movflags use_metadata_tags \
+  -metadata com.android.capture.fps=120.000000 -y "$work/android/phone.mp4"
+( cd "$work/android" && "$repo/.local/bin/to_resolve" -d >/dev/null 2>&1 )
+check 1 "$?" 'Android tags with -d: exits 1'
+check phone.mp4 "$(ls "$work/android")" 'Android tags with -d: original kept, no output written'
+( cd "$work/android-normal" && "$repo/.local/bin/to_resolve" -d >/dev/null 2>&1 )
+check 0 "$?" 'an ordinary Android clip with -d: exits 0'
+check phone.mov "$(ls "$work/android-normal")" 'an ordinary Android clip with -d: converted'
+check +01.0000+002.0000/ "$(ffprobe -v error -show_entries format_tags=location -of default=nw=1:nk=1 "$work/android-normal/phone.mov")" \
+  'the GPS position of an Android video is kept'
+
 # cover art (a picture stream) isn't kept by any output: same rule as a data track
 mkdir -p "$work/cover-song" "$work/cover-mkv" "$work/cover-keep"
 ffmpeg -v error -f lavfi -i color=red:s=64x64:d=1 -frames:v 1 -y "$work/cover.png"
@@ -251,6 +269,33 @@ check 1 "$?" 'chapters with -d: exits 1'
 check yes "$(present "$work/chapters/book.m4a")" 'm4a chapters with -d: original kept'
 check yes "$(present "$work/chapters/talk.mp3")" 'mp3 chapters with -d: original kept'
 check no "$(present "$work/chapters/book.wav")" 'chapters with -d: no output written'
+
+# ...but a video's chapters are kept, so its chapter track stops neither -d nor an in-place conversion
+mkdir -p "$work/video-chapters"
+ffmpeg -v error -i in.mp4 -i "$work/chapters.txt" -map 0 -map_chapters 1 -c copy -y "$work/video-chapters/del.mp4"
+ffmpeg -v error -i "$work/video-chapters/del.mp4" -map 0:v -map 0:a -c copy -y "$work/video-chapters/inplace.mov"
+ffmpeg -v error -i "$work/video-chapters/del.mp4" -map 0:v -map 0:a -c:v libvpx-vp9 -c:a copy -y "$work/video-chapters/vp9.mp4"
+( cd "$work/video-chapters" && "$repo/.local/bin/to_resolve" -d >/dev/null 2>&1 )
+check 0 "$?" 'videos with chapters and -d: exits 0'
+for f in del.mov inplace.mov vp9.mkv; do
+  check pcm_s24le "$(codec a:0 "$work/video-chapters/$f")" "a video with chapters is converted ($f)"
+  check '0.000000,0.500000,One 0.500000,1.000000,Two' \
+    "$(ffprobe -v error -show_entries chapter=start_time,end_time:chapter_tags=title -of csv=p=0 "$work/video-chapters/$f" | paste -sd' ')" \
+    "a video's chapters are kept ($f)"
+done
+# ...unless it has two chapter tracks (titles in two languages), as only one is kept. ffmpeg can't write
+# such a file, so a shim adds the second track to what ffprobe lists
+mkdir -p "$work/two-chapters/bin"
+cat >"$work/two-chapters/bin/ffprobe" <<EOF
+#!/bin/bash
+"$(command -v ffprobe)" "\$@"
+case "\$*" in *codec_tag_string*) echo text ;; esac
+EOF
+chmod +x "$work/two-chapters/bin/ffprobe"
+ffmpeg -v error -i in.mp4 -i "$work/chapters.txt" -map 0 -map_chapters 1 -c copy -y "$work/two-chapters/film.mov"
+( cd "$work/two-chapters" && PATH="$work/two-chapters/bin:$PATH" "$repo/.local/bin/to_resolve" >/dev/null 2>&1 )
+check 1 "$?" 'two chapter tracks in place: exits 1'
+check aac "$(codec a:0 "$work/two-chapters/film.mov")" 'two chapter tracks in place: original left as it was'
 
 # an in-place rewrite must keep subtitles, not silently drop them
 mkdir -p "$work/subs"

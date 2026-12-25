@@ -78,20 +78,25 @@ keeps_cover() { # <source>; returns 1 (after saying why) when the file must be s
   echo "note: dropping cover art: $1" >&2
 }
 
-# Data tracks (GoPro telemetry, Apple metadata, an m4a's chapter track) aren't copied; the timecode
-# track (tmcd) is rebuilt by the mov muxer, so it doesn't count. With "chapters" (audio outputs:
-# wav and aiff hold none) chapters count too, as an mp3 keeps them without any track.
+# Data tracks (GoPro telemetry, Apple metadata) aren't copied; the timecode track (tmcd) is rebuilt by
+# the mov muxer, so it doesn't count, nor does the chapter track (text), as every video output here
+# keeps chapters, but of one track only: a second one (titles in another language) counts.
+# With "chapters" (audio outputs: wav and aiff hold none) chapters count as lost.
 keeps_data() { # <source> [chapters]; returns 1 (after saying why) when the file must be skipped
-  local what=''
-  ffprobe -v error -select_streams d -show_entries stream=codec_tag_string -of default=nw=1:nk=1 -- "file:$1" 2>/dev/null |
-    grep -qv '^tmcd$' && what='data tracks'
-  # Apple's own tags (GPS position, camera model, local date): only an mkv output keeps them.
+  local what='' chapters tracks
+  chapters=$(ffprobe -v error -show_entries chapter=id -of csv=p=0 -- "file:$1" 2>/dev/null)
+  tracks=$(ffprobe -v error -select_streams d -show_entries stream=codec_tag_string -of default=nw=1:nk=1 -- "file:$1" 2>/dev/null |
+    grep -vx tmcd)
+  [ "$tracks" = text ] && [ -n "$chapters" ] && tracks=''
+  [ -n "$tracks" ] && what='data tracks'
+  # A phone's own tags (Apple: GPS position, camera model, local date; Android: camera model, slow-motion
+  # frame rate): only an mkv output keeps them. Android's version number and a normal frame rate (20 to
+  # 69) aren't worth a skip: some phones write both into every clip.
   # Not -movflags use_metadata_tags: it writes the recording date twice, and a later ffmpeg run loses it
   [ "$fmt" != matroska ] && ffprobe -v error -show_entries format_tags -of default=nw=1 -- "file:$1" 2>/dev/null |
-    grep -q '^TAG:com\.apple\.quicktime\.' && what="${what:+$what and }Apple tags"
-  if [ -n "${2-}" ] && [ -n "$(ffprobe -v error -show_entries chapter=id -of csv=p=0 -- "file:$1" 2>/dev/null)" ]; then
-    what=${what:+$what and }chapters
-  fi
+    grep -E '^TAG:com\.(apple\.quicktime|android)\.' | grep -qvE '^TAG:com\.android\.(version=|capture\.fps=[2-6][0-9]\.)' &&
+    what="${what:+$what and }phone tags"
+  [ -n "${2-}" ] && [ -n "$chapters" ] && what=${what:+$what and }chapters
   [ -n "$what" ] || return 0
   if [ "$out" = "$1" ] || [ "$delete" = 1 ]; then
     echo "skip: $1 (has $what; converting would lose them from the original)" >&2
