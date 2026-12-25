@@ -1,6 +1,14 @@
 # Only what matters here; every option: /etc/voxtype/config.toml or `voxtype configure`
 
-engine = "cohere"
+# "whisper" is Google's Gemini here (see below); "cohere" goes back to the model on this machine
+engine = "whisper"
+
+[whisper]
+# "cli" runs the program named whisper-cli for each recording: ~/.local/bin/whisper-cli, my script
+# that sends it to Gemini (whisper_cli_path can't name it: it doesn't expand ~)
+mode = "cli"
+model = "/dev/null" # Voxtype wants a file that exists; the script doesn't use it
+language = "auto"
 
 [cohere]
 model = "cohere-transcribe-03-2026-Q4_K_M.gguf"

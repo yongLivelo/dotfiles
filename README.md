@@ -263,17 +263,30 @@ ya pkg install
 
 ### Dictation (Voxtype)
 
-Hold `Mod+D` while you speak and release it: the text is typed at the cursor (60 s at most). Speech is transcribed on this machine by Cohere Transcribe (1.5 GB, set to English). Voxtype reads the key itself, since niri binds can't act on release, so your user must be in the `input` group (which lets every program you run read every keystroke). After stow, download the model and start the service:
+Hold `Mod+D` while you speak and release it: the text is typed at the cursor (60 s at most), about 1 second plus a quarter of the recording's length later (3 s of speech: under 2 s; 30 s: 9 s). Voxtype reads the key itself, since niri binds can't act on release, so your user must be in the `input` group (which lets every program you run read every keystroke).
+
+**Every recording goes to Google**: Voxtype hands it to `.local/bin/whisper-cli`, a script that sends it to Gemini (`gemini-transcribe-live-1`), which detects the language. The script has a list of words Gemini should know (`words`, at the top); edit it there. If nothing could be transcribed, nothing is typed and a notification says why; after a failure Voxtype keeps the recording and shows the command that retries it (it prints the text).
+
+After stow, get a key from [Google AI Studio](https://aistudio.google.com/apikey), save it (it stays out of this public repo) and start the service:
 
 ```bash
 sudo usermod -aG input $USER  # log out and back in to apply
-voxtype setup --download --model cohere-transcribe-03-2026-Q4_K_M.gguf
+(umask 077 && read -rsp 'Gemini API key: ' key && echo "$key" >~/.config/gemini-api-key)  # in bash, not fish
 systemctl --user enable --now voxtype
+```
+
+Cost (December 2026): the free tier costs nothing, but Google may use the recordings to improve its products and people may read them, so dictate nothing private on it. With billing on, Google doesn't use them for that, and it costs about $0.0064 per minute of speech ($0.38 an hour).
+
+Back to Cohere Transcribe, which runs on this machine (1.5 GB, set to English): set `engine = "cohere"` in `.config/voxtype/config.toml`, then:
+
+```bash
+voxtype setup --download --model cohere-transcribe-03-2026-Q4_K_M.gguf  # only if it isn't downloaded yet
+systemctl --user restart voxtype
 ```
 
 From the phone: KDE Connect commands fire once per tap, so there's no hold; a button toggles recording instead. It is saved per paired phone, so it isn't tracked here: after pairing, open KDE Connect on the PC, pick the phone, and in the Run commands plugin's settings add `Dictate (tap to start/stop)` with the command `voxtype record toggle`. On the phone it's under Run command; the laptop's mic records.
 
-Settings are in `.config/voxtype/config.toml`; after changing them, run `systemctl --user restart voxtype`. `voxtype setup model` picks another model, and `voxtype doctor` checks the setup. The service runs the GPU (Vulkan) build through `.config/systemd/user/voxtype.service.d/vulkan.conf`, which needs `vulkan-radeon` on this AMD laptop; delete that file to go back to the CPU.
+Settings are in `.config/voxtype/config.toml`; after changing them, run `systemctl --user restart voxtype`. `voxtype setup model` picks another model, and `voxtype doctor` checks the setup. The service runs the GPU (Vulkan) build through `.config/systemd/user/voxtype.service.d/vulkan.conf`, which needs `vulkan-radeon` on this AMD laptop; delete that file to go back to the CPU (only Cohere uses the GPU; Gemini runs at Google).
 
 ### Godot
 
@@ -391,11 +404,11 @@ source .venv/bin/activate.fish
 7. Set up the AI agents in order: log in, third-party skills + `agent-skills-link`, plugins (+ Codex `/hooks`), `workmux setup`, MCP servers, then the check in step 6 (§5 "AI agents").
 8. Set up the SSH key and GitHub CLI, then point `~/dotfiles` at the SSH address (§5 "Git & GitHub").
 9. Configure KDE Plasma settings (§5).
-10. Download the Voxtype model and enable its service (§5 "Dictation").
+10. Save the Gemini API key and enable the Voxtype service (§5 "Dictation").
 11. Install Canva as an offline PWA (§5).
 12. Install DaVinci Resolve (§5).
 13. Want the phone in the workflow? Install the Agent Console app (`~/Projects/agent-console`, from `git@github.com:yongLivelo/agent-console.git`) to follow and answer the agents, and Lockout (`~/Projects/lockout`, from the private `git@github.com:yongLivelo/lockout.git`) to block apps and sites on both. Each README has the install steps; the phone reaches this machine over Tailscale (§2).
 
 ## 7. Tests
 
-Run `tests/trash.sh`, `tests/to_resolve.sh`, `tests/godot-nvim.sh`, `tests/laptop-kbd.sh`, `tests/hotspot.sh`, `tests/vscode-task-gen.sh`, `tests/pre-commit.sh`, `tests/agent-skills-link.sh`, `tests/agent-notify.sh`, `tests/scrollback.sh`, `tests/sesh-term.sh` and `tests/workmux-popups.sh` from the repo root. The plugins in their own repos (codecompanion-agents.nvim, action-history.yazi, sys-clipboard.yazi) carry their own tests.
+Run `tests/trash.sh`, `tests/to_resolve.sh`, `tests/godot-nvim.sh`, `tests/laptop-kbd.sh`, `tests/hotspot.sh`, `tests/vscode-task-gen.sh`, `tests/pre-commit.sh`, `tests/agent-skills-link.sh`, `tests/agent-notify.sh`, `tests/scrollback.sh`, `tests/sesh-term.sh`, `tests/whisper-cli.sh` and `tests/workmux-popups.sh` from the repo root. The plugins in their own repos (codecompanion-agents.nvim, action-history.yazi, sys-clipboard.yazi) carry their own tests.

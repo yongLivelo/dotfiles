@@ -1,0 +1,89 @@
+#!/bin/bash
+
+# Dictation through Google's Gemini. Voxtype runs this once per recording, in place of whisper.cpp's
+# program: it looks for one named whisper-cli and can't be given a path under ~ (.config/voxtype/config.toml).
+# usage: whisper-cli --file WAV --output-file BASE   (writes BASE.json; Voxtype's other arguments are ignored)
+# The recording goes to Google. The API key is the one line in ~/.config/gemini-api-key.
+# On a failure nothing is typed, a notification says why, and Voxtype keeps the recording for a retry.
+
+# words Gemini should know, separated by commas (up to 1000)
+words='chordstrike, lockout, CodeCompanion, Neovim, yazi, niri, tmux, workmux, dotfiles, Claude Code, OpenCode, Codex'
+
+while [ $# -gt 0 ]; do
+  case $1 in
+  --file) wav=$2 ;;
+  --output-file) out=$2 ;;
+  esac
+  shift
+done
+
+# prints why nothing was transcribed, if so. Node's own errors are dropped: they could quote the key
+why=$(node --input-type=module - "${wav:?}" "${out:?}" "$words" 2>/dev/null <<'JS'
+import { readFileSync, writeFileSync } from 'node:fs'
+const [wavFile, out, words] = process.argv.slice(2)
+let key = ''
+const fail = why => {
+  console.log(key ? why.replaceAll(key, '<key>') : why)
+  process.exit(1)
+}
+
+try { key = readFileSync(`${process.env.HOME}/.config/gemini-api-key`, 'utf8').trim() } catch {}
+if (!key) fail('no API key in ~/.config/gemini-api-key (the dotfiles README says how to get one)')
+if (!/^[\w.-]+$/.test(key)) fail('~/.config/gemini-api-key should hold only the key, on one line')
+
+const wav = readFileSync(wavFile)
+const pcm = wav.subarray(wav.indexOf('data', 12) + 8) // 16 kHz mono 16-bit: 32000 bytes a second
+// Gemini needs about a quarter of the recording's length, so one over 40 s gets more than 15 s
+setTimeout(() => fail('Google took too long to answer'), Math.max(15, (pcm.length / 32000) * 0.375) * 1000)
+
+const url = process.env.GEMINI_LIVE_URL || // set by the test
+  'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent'
+const ws = new WebSocket(url, { headers: { 'x-goog-api-key': key } }) // a header, so no address holds the key
+ws.binaryType = 'arraybuffer'
+const send = m => ws.send(JSON.stringify(m))
+const input = realtimeInput => send({ realtimeInput })
+let connected = false
+let text = ''
+
+ws.onopen = () => {
+  connected = true
+  send({
+    setup: {
+      model: 'models/gemini-transcribe-live-1',
+      generationConfig: { responseModalities: ['TEXT'] },
+      // the recording is one turn: Gemini's own pause detection cuts it up and is slower
+      realtimeInputConfig: { automaticActivityDetection: { disabled: true } },
+      inputAudioTranscription: { customVocabulary: words.split(',').map(w => w.trim()).filter(Boolean) },
+    },
+  })
+}
+ws.onmessage = ({ data }) => {
+  const m = JSON.parse(Buffer.from(data).toString())
+  if (m.setupComplete) {
+    input({ activityStart: {} })
+    for (let i = 0; i < pcm.length; i += 3200)
+      input({ audio: { data: pcm.subarray(i, i + 3200).toString('base64'), mimeType: 'audio/pcm;rate=16000' } })
+    input({ activityEnd: {} })
+  }
+  text += ` ${m.serverContent?.inputTranscription?.text ?? ''}`
+  if (m.voiceActivity?.type !== 'ACTIVITY_END') return // the last message of a turn (turnComplete never comes)
+  text = text.replace(/\s+/g, ' ').trim() // one line: a typed line break would send a chat message
+  writeFileSync(`${out}.json`, JSON.stringify({ transcription: [{ text }] }), { mode: 0o600 })
+  if (!text) console.log('no speech heard')
+  process.exit()
+}
+ws.onclose = ({ reason }) => {
+  if (/api.?key|permission|authenticat/i.test(reason)) fail('Google refused the API key in ~/.config/gemini-api-key')
+  if (/quota|exhausted|rate.?limit|credit/i.test(reason)) fail("Gemini's limit is reached, try again later or see https://aistudio.google.com/usage")
+  if (reason) fail(`Google answered: ${reason}`)
+  fail(connected ? 'the connection to Google dropped' : 'no connection to Google')
+}
+JS
+)
+code=$?
+[ "$code" = 0 ] || why=${why:-the script failed (is nodejs installed?)}
+[ -n "$why" ] && {
+  echo "$why" >&2
+  timeout 2 notify-send -a Dictation Dictation "Nothing was typed: $why" >/dev/null 2>&1
+}
+exit "$code"
