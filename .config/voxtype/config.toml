@@ -10,6 +10,12 @@ mode = "cli"
 model = "/dev/null" # Voxtype wants a file that exists; the script doesn't use it
 language = "auto"
 
+[output]
+# When a recording starts, my script also sends the microphone to Gemini live, so the text is ready when
+# I release the key. Voxtype waits for this command and keeps recording meanwhile, so it must return at
+# once: keep the ">/dev/null 2>&1 &". It does nothing unless the engine above is "whisper"
+pre_recording_command = "~/.local/bin/whisper-cli --live $PPID >/dev/null 2>&1 &"
+
 [cohere]
 model = "cohere-transcribe-03-2026-Q4_K_M.gguf"
 

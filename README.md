@@ -263,9 +263,9 @@ ya pkg install
 
 ### Dictation (Voxtype)
 
-Hold `Mod+D` while you speak and release it: the text is typed at the cursor (60 s at most), about 1 second plus a quarter of the recording's length later (3 s of speech: under 2 s; 30 s: 9 s). Voxtype reads the key itself, since niri binds can't act on release, so your user must be in the `input` group (which lets every program you run read every keystroke).
+Hold `Mod+D` while you speak and release it: the text is typed at the cursor (60 s at most), usually under a second later, because Gemini already listens while you speak. If that live connection fails, the finished recording is sent instead, which takes about 1 second plus a quarter of its length (30 s of speech: 9 s). Voxtype reads the key itself, since niri binds can't act on release, so your user must be in the `input` group (which lets every program you run read every keystroke).
 
-**Every recording goes to Google**: Voxtype hands it to `.local/bin/whisper-cli`, a script that sends it to Gemini (`gemini-transcribe-live-1`), which detects the language. The script has a list of words Gemini should know (`words`, at the top); edit it there. If nothing could be transcribed, nothing is typed and a notification says why; after a failure Voxtype keeps the recording and shows the command that retries it (it prints the text).
+**What you say goes to Google while you hold the keys**, even if you cancel: the script `.local/bin/whisper-cli`, which Voxtype runs when a recording starts and when it ends, sends it to Gemini (`gemini-transcribe-live-1`), which detects the language. The script has a list of words Gemini should know (`words`, at the top); edit it there. If nothing could be transcribed, nothing is typed and a notification says why; after a failure Voxtype keeps the recording and shows the command that retries it (it prints the text).
 
 After stow, get a key from [Google AI Studio](https://aistudio.google.com/apikey), save it (it stays out of this public repo) and start the service:
 

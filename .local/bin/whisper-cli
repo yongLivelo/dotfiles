@@ -1,9 +1,14 @@
 #!/bin/bash
 
-# Dictation through Google's Gemini. Voxtype runs this once per recording, in place of whisper.cpp's
-# program: it looks for one named whisper-cli and can't be given a path under ~ (.config/voxtype/config.toml).
-# usage: whisper-cli --file WAV --output-file BASE   (writes BASE.json; Voxtype's other arguments are ignored)
-# The recording goes to Google. The API key is the one line in ~/.config/gemini-api-key.
+# Dictation through Google's Gemini. Voxtype runs this twice per recording (.config/voxtype/config.toml).
+# usage: whisper-cli --live VOXTYPE_PID
+#          when a recording starts: sends the microphone to Gemini while you speak, so that the text is
+#          there when you release the key
+#        whisper-cli --file WAV --output-file BASE   (Voxtype's other arguments are ignored)
+#          when it has ended: writes the live text to BASE.json. If the live one failed or missed
+#          something, it sends the finished recording: 1 second plus a quarter of the recording's length
+# It has the name of whisper.cpp's program because Voxtype looks for that and can't be given a path under ~.
+# What you say goes to Google. The API key is the one line in ~/.config/gemini-api-key.
 # On a failure nothing is typed, a notification says why, and Voxtype keeps the recording for a retry.
 
 # words Gemini should know, separated by commas (up to 1000)
@@ -11,16 +16,22 @@ words='chordstrike, lockout, CodeCompanion, Neovim, yazi, niri, tmux, workmux, d
 
 while [ $# -gt 0 ]; do
   case $1 in
+  --live) live=$2 ;;
   --file) wav=$2 ;;
   --output-file) out=$2 ;;
   esac
   shift
 done
 
-# prints why nothing was transcribed, if so. Node's own errors are dropped: they could quote the key
-why=$(node --input-type=module - "${wav:?}" "${out:?}" "$words" 2>/dev/null <<'JS'
-import { readFileSync, writeFileSync } from 'node:fs'
-const [wavFile, out, words] = process.argv.slice(2)
+# prints why nothing was transcribed, if so. Node's own errors are dropped: they could quote the key.
+# exec: with --live nothing but node may hold the recorder's pipe (see below)
+gemini() { # <Voxtype's pid, with --live> <WAV> <BASE>
+  exec node --input-type=module - "$@" "$words" 2>/dev/null <<'JS'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { connect, createServer, Socket } from 'node:net'
+const [voxtype, wavFile, out, words] = process.argv.slice(2)
+const run = process.env.XDG_RUNTIME_DIR
+const handover = `${run}/whisper-cli.sock` // where the live one gives its text to the one that ends the recording
 let key = ''
 const fail = why => {
   console.log(key ? why.replaceAll(key, '<key>') : why)
@@ -31,10 +42,64 @@ try { key = readFileSync(`${process.env.HOME}/.config/gemini-api-key`, 'utf8').t
 if (!key) fail('no API key in ~/.config/gemini-api-key (the dotfiles README says how to get one)')
 if (!/^[\w.-]+$/.test(key)) fail('~/.config/gemini-api-key should hold only the key, on one line')
 
-const wav = readFileSync(wavFile)
-const pcm = wav.subarray(wav.indexOf('data', 12) + 8) // 16 kHz mono 16-bit: 32000 bytes a second
-// Gemini needs about a quarter of the recording's length, so one over 40 s gets more than 15 s
-setTimeout(() => fail('Google took too long to answer'), Math.max(15, (pcm.length / 32000) * 0.375) * 1000)
+let ready = false // Gemini listens
+let ended = false // all sound is in
+let text = ''
+let finish // gets the text
+const early = [] // sound from before Gemini was ready
+const hear = pcm => { // 16 kHz mono 16-bit: 32000 bytes a second
+  if (!ready) return early.push(pcm)
+  for (let i = 0; i < pcm.length; i += 3200)
+    input({ audio: { data: pcm.subarray(i, i + 3200).toString('base64'), mimeType: 'audio/pcm;rate=16000' } })
+}
+
+if (voxtype) {
+  let bytes = 0
+  let heard // how many of them up to the release
+  const result = new Promise(done => (finish = done))
+  rmSync(handover, { force: true })
+  createServer(async c => c.end(JSON.stringify({ text: await result, heard }))).listen(handover)
+  const mic = new Socket({ fd: 3, readable: true })
+  mic.on('data', pcm => {
+    bytes += pcm.length
+    hear(pcm)
+  })
+  mic.on('close', () => ended || process.exit()) // no recorder
+  setInterval(() => {
+    let state
+    try { state = existsSync(`/proc/${voxtype}`) && readFileSync(`${run}/voxtype/state`, 'utf8') } catch {}
+    if (state === 'recording' && heard === undefined) return
+    if (state !== 'transcribing') process.exit() // cancelled, too short, all done, the next one, or no Voxtype
+    if (heard !== undefined) return
+    heard = bytes
+    setTimeout(() => { // the last sound before the release is still on its way
+      ended = true
+      mic.destroy()
+      if (ready) input({ activityEnd: {} })
+    }, 100)
+  }, 50)
+} else {
+  const wav = readFileSync(wavFile)
+  const pcm = wav.subarray(wav.indexOf('data', 12) + 8)
+  finish = text => {
+    writeFileSync(`${out}.json`, JSON.stringify({ transcription: [{ text }] }), { mode: 0o600 })
+    if (!text) console.log('no speech heard')
+    process.exit()
+  }
+  const live = await new Promise(done => {
+    let got = ''
+    const c = connect(handover)
+    c.on('data', d => (got += d)).on('error', () => {})
+    c.on('close', () => { try { done(JSON.parse(got)) } catch { done({}) } })
+    setTimeout(() => c.destroy(), 5000) // it takes well under a second
+  })
+  // it must have heard the whole recording, and this one
+  if (live.text && Math.abs(live.heard - pcm.length) < 0.15 * 32000) finish(live.text)
+  hear(pcm)
+  ended = true
+  // Gemini needs about a quarter of the recording's length, so one over 40 s gets more than 15 s
+  setTimeout(() => fail('Google took too long to answer'), Math.max(15, (pcm.length / 32000) * 0.375) * 1000)
+}
 
 const url = process.env.GEMINI_LIVE_URL || // set by the test
   'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent'
@@ -43,7 +108,6 @@ ws.binaryType = 'arraybuffer'
 const send = m => ws.send(JSON.stringify(m))
 const input = realtimeInput => send({ realtimeInput })
 let connected = false
-let text = ''
 
 ws.onopen = () => {
   connected = true
@@ -60,17 +124,15 @@ ws.onopen = () => {
 ws.onmessage = ({ data }) => {
   const m = JSON.parse(Buffer.from(data).toString())
   if (m.setupComplete) {
+    ready = true
     input({ activityStart: {} })
-    for (let i = 0; i < pcm.length; i += 3200)
-      input({ audio: { data: pcm.subarray(i, i + 3200).toString('base64'), mimeType: 'audio/pcm;rate=16000' } })
-    input({ activityEnd: {} })
+    early.forEach(hear)
+    if (ended) input({ activityEnd: {} })
   }
   text += ` ${m.serverContent?.inputTranscription?.text ?? ''}`
   if (m.voiceActivity?.type !== 'ACTIVITY_END') return // the last message of a turn (turnComplete never comes)
-  text = text.replace(/\s+/g, ' ').trim() // one line: a typed line break would send a chat message
-  writeFileSync(`${out}.json`, JSON.stringify({ transcription: [{ text }] }), { mode: 0o600 })
-  if (!text) console.log('no speech heard')
-  process.exit()
+  if (!ended) fail('Google stopped listening')
+  finish(text.replace(/\s+/g, ' ').trim()) // one line: a typed line break would send a chat message
 }
 ws.onclose = ({ reason }) => {
   if (/api.?key|permission|authenticat/i.test(reason)) fail('Google refused the API key in ~/.config/gemini-api-key')
@@ -79,7 +141,20 @@ ws.onclose = ({ reason }) => {
   fail(connected ? 'the connection to Google dropped' : 'no connection to Google')
 }
 JS
-)
+}
+
+if [ -n "$live" ]; then
+  # with another engine (Cohere, on this machine) nothing may go to Google
+  grep -q '^engine = "whisper"' ~/.config/voxtype/config.toml || exit
+  # The microphone is on only while node reads it. When node closes the pipe or dies, SIGPIPE ends the
+  # recorder at its next write; systemd ignores that signal for services, and then it would go on.
+  # 62 s: Voxtype itself stops at 60. stdbuf: without it the sound comes in blocks of 128 ms
+  env --default-signal=PIPE timeout 62 stdbuf -o0 pw-record --rate 16000 --channels 1 --format s16 --raw - 2>/dev/null |
+    gemini "$live" '' '' 3<&0 >/dev/null
+  exit
+fi
+
+why=$(gemini '' "${wav:?}" "${out:?}")
 code=$?
 [ "$code" = 0 ] || why=${why:-the script failed (is nodejs installed?)}
 [ -n "$why" ] && {

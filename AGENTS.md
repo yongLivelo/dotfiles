@@ -58,7 +58,7 @@ stow --no-folding --delete .  # remove symlinks
 - Godot socket pinning lives in a virtual lazy.nvim spec at `.config/nvim/lua/plugins/godot.lua` (no repo, runs at startup); `options.lua` only sets `vim.g.root_spec`
 - `n` aliases `nvim`; `y` opens yazi and auto-cds on exit
 - In niri, `Print` / `Shift+Print` / `Ctrl+Print` screenshot a region / all screens / the focused monitor into Satty, and `Alt+Print` opens the clipboard image in Satty to edit it again
-- Holding `Mod+D` dictates with Voxtype, which reads the key itself (`input` group) because niri binds only run on key press; niri's own `Mod+D` bind runs `true`, only to keep the D from the window. It needs the `voxtype` user service running (on the GPU, which only Cohere uses: `.config/systemd/user/voxtype.service.d/vulkan.conf` swaps in the Vulkan build). Every recording goes to Google; a failed one types nothing and a notification says why (README §5 "Dictation": key, cost, going back to Cohere)
+- Holding `Mod+D` dictates with Voxtype, which reads the key itself (`input` group) because niri binds only run on key press; niri's own `Mod+D` bind runs `true`, only to keep the D from the window. It needs the `voxtype` user service running (on the GPU, which only Cohere uses: `.config/systemd/user/voxtype.service.d/vulkan.conf` swaps in the Vulkan build). What you say goes to Google while you speak; a failed recording types nothing and a notification says why (README §5 "Dictation": key, cost, going back to Cohere)
 - `ls` aliases `eza`
 - `imv` aliases `imv-dir` (opens directory so arrow keys cycle images); `Ctrl-r` rotates 90° clockwise and `Ctrl-Shift-R` 90° counter-clockwise
 - `cd` aliases `zoxide`
