@@ -14,6 +14,26 @@ run = "plugin action-history -- --action=create"
 desc = "Create a file or directory (tracked)"
 
 [[mgr.prepend_keymap]]
+on = "A"
+run = "plugin action-history -- --action=bulk_create"
+desc = "Create several files or directories (tracked)"
+
+[[mgr.prepend_keymap]]
+on = "-"
+run = "plugin action-history -- --action=link"
+desc = "Symlink the absolute path of yanked files (tracked)"
+
+[[mgr.prepend_keymap]]
+on = "_"
+run = "plugin action-history -- --action=link --relative"
+desc = "Symlink the relative path of yanked files (tracked)"
+
+[[mgr.prepend_keymap]]
+on = "<C-->"
+run = "plugin action-history -- --action=hardlink"
+desc = "Hardlink yanked files (tracked)"
+
+[[mgr.prepend_keymap]]
 on = "y"
 run = ["yank", "plugin sys-clipboard -- --action=copy"]
 desc = "Yank selected files (copy)"
