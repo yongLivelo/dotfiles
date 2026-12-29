@@ -1,0 +1,113 @@
+#!/bin/bash
+
+# Photopea in its own window, shared by you and every agent: open it whenever you like, and an agent
+# started later works in that same window, on the photo you have open.
+# usage: photopea         opens the window (the app menu entry); if it's already open, says so
+#        photopea serve   the server between the window and the agents (user service `photopea`)
+# The agents' MCP address is http://127.0.0.1:4118/mcp. The tools come from photopea-mcp-server, installed
+# in ~/.local/share/photopea-mcp (README); run by itself, that one only lives as long as one agent.
+
+port=${PHOTOPEA_PORT:-4118} # the test sets its own
+url=http://127.0.0.1:$port
+status() { curl -sf --max-time 2 "$url/status"; }
+
+case ${1-} in
+serve) ;;
+window)
+  # Chrome's app mode has no tabs or address bar, like an installed web app
+  if command -v google-chrome-stable >/dev/null; then
+    exec google-chrome-stable --app="$url"
+  fi
+  exec xdg-open "$url"
+  ;;
+'')
+  if ! status >/dev/null; then
+    systemctl --user start photopea
+    for _ in {1..50}; do
+      status >/dev/null && break
+      sleep 0.1
+    done
+  fi
+  case $(status) in
+  open) exec notify-send -a Photopea 'Photopea is already open' 'A second window would cut the agents off from the first.' ;;
+  closed) exec "$0" window ;;
+  *)
+    notify-send -a Photopea -u critical "Photopea can't start" 'See: journalctl --user -u photopea'
+    exit 1
+    ;;
+  esac
+  ;;
+*)
+  echo 'usage: photopea [serve]' >&2
+  exit 2
+  ;;
+esac
+
+exec node --input-type=module - "$port" "$0" <<'JS'
+import { spawn } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { setTimeout as sleep } from 'node:timers/promises'
+
+const [port, self] = process.argv.slice(2)
+const modules = `${homedir()}/.local/share/photopea-mcp/node_modules`
+const { PhotopeaBridge } = await import(`${modules}/photopea-mcp-server/dist/bridge/websocket-server.js`)
+const { createServer } = await import(`${modules}/photopea-mcp-server/dist/server.js`)
+const { StreamableHTTPServerTransport } = await import(`${modules}/@modelcontextprotocol/sdk/dist/esm/server/streamableHttp.js`)
+const page = readFileSync(`${modules}/photopea-mcp-server/src/frontend/index.html`)
+
+const bridge = new PhotopeaBridge(Number(port))
+
+// An open window whose connection drops (or whose server restarts) is back within 10 s. Opening another
+// one meanwhile would take the agents away from the photo in it, so give it that long first.
+let gone = Date.now()
+bridge.wss.on('connection', ws => ws.on('close', () => (gone = Date.now())))
+let opening
+const openWindow = async () => {
+  while (!bridge.client && Date.now() < gone + 11_000) await sleep(200)
+  if (bridge.client) return
+  spawn(self, ['window'], { detached: true, stdio: 'ignore' }).on('error', e => console.error(e.message)).unref()
+  // one window per request, however many calls are waiting for it
+  for (let i = 0; i < 100 && !bridge.client; i++) await sleep(200)
+}
+const waitForReady = bridge.waitForReady.bind(bridge)
+bridge.waitForReady = async () => {
+  if (!bridge.client) await (opening ??= openWindow().finally(() => (opening = undefined)))
+  bridge.browserLaunched = true // the package would open its own tab
+  return waitForReady()
+}
+
+bridge.getHttpServer().on('request', async (req, res) => {
+  const reply = (code, body, headers) => res.writeHead(code, headers).end(body)
+  // These tools read and write your files. Agents send no Origin, websites always do on a POST; the Host
+  // check stops a website whose name was pointed at this machine.
+  if (req.headers.host !== `127.0.0.1:${port}`) return reply(403)
+  if (req.url === '/mcp') {
+    if (req.headers.origin) return reply(403)
+    if (req.method !== 'POST') return reply(405, '', { Allow: 'POST' })
+    // a server per request keeps no sessions, so agents survive a restart of this service
+    const server = createServer(bridge)
+    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined })
+    res.on('close', () => server.close())
+    try {
+      await server.connect(transport)
+      await transport.handleRequest(req, res)
+    } catch (e) {
+      console.error(e)
+      if (!res.headersSent) reply(500)
+    }
+    return
+  }
+  if (req.method !== 'GET') return reply(405)
+  if (req.url === '/status') return reply(200, bridge.client ? 'open' : 'closed')
+  if (req.url !== '/') return reply(404)
+  // no other site may frame or script this page: its origin is what the bridge trusts
+  reply(200, page, {
+    'Content-Type': 'text/html',
+    'Content-Security-Policy': "frame-ancestors 'none'",
+    'Cross-Origin-Opener-Policy': 'same-origin',
+  })
+})
+await bridge.start()
+console.log(`Photopea: http://127.0.0.1:${port}`)
+JS

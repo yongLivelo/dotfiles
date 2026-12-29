@@ -18,12 +18,8 @@
       }
     },
     "photopea": {
-      "args": [
-        "-y",
-        "photopea-mcp-server@0.2.1"
-      ],
-      "command": "npx",
-      "disabled": false
+      "disabled": false,
+      "serverUrl": "http://127.0.0.1:4118/mcp"
     },
     "playwright": {
       "args": [

@@ -46,8 +46,8 @@ command = "npx"
 args = ["-y", "@playwright/mcp@0.0.86"]
 
 [mcp_servers.photopea]
-command = "npx"
-args = ["-y", "photopea-mcp-server@0.2.1"]
+url = "http://127.0.0.1:4118/mcp"
+tool_timeout_sec = 600 # a batch of large photos takes minutes
 
 [mcp_servers.davinci-resolve]
 command = "sh"

@@ -1,0 +1,13 @@
+[Unit]
+Description=Photopea shared by you and the AI agents
+After=graphical-session.target
+
+[Service]
+ExecStart=%h/.local/bin/photopea serve
+Restart=on-failure
+RestartSec=2
+# a browser this service had to start must outlive a restart of it
+KillMode=process
+
+[Install]
+WantedBy=graphical-session.target

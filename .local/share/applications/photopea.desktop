@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=Photopea
+Comment=Edit photos, with the AI agents in the same window
+Exec=photopea
+Terminal=false
+Type=Application
+Icon=applications-graphics
+Categories=Graphics;

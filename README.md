@@ -159,7 +159,7 @@ git clone https://github.com/tmux-plugins/tpm ~/.tmux/plugins/tpm
 
 ### AI agents: OpenCode, Claude Code, Antigravity (`agy`) & Codex
 
-On a new machine, after stow (§3), run these once and in this order, in `bash` (type `bash` first: fish can't run the `for` loop in step 4). Stow alone already gives every agent your own skills (`/push`, `socratic-tutor`, `nvim-subagents` in `~/.agents/skills`; `nvim-subagents` makes an orchestrating agent dispatch tasks as Neovim CodeCompanion chats in workmux worktrees, through Agent Console (`~/Projects/agent-console`)'s API), the global rules, keybindings, themes, notification hooks (all four alert through `agent-notify`; OpenCode through its tracked `plugins/agent-notify` TUI plugin) and the list of plugins to enable; these steps add what is not in the repo. Nothing is linked automatically after that: rerun `agent-skills-link` whenever you add or remove a skill. All four get the same MCP servers (Context7, Playwright with your installed Chrome, Photopea, DaVinci Resolve); OpenCode, agy and Codex read them from the repo, Claude and Resolve's Python env need step 5.
+On a new machine, after stow (§3), run these once and in this order, in `bash` (type `bash` first: fish can't run the `for` loop in step 4). Stow alone already gives every agent your own skills (`/push`, `socratic-tutor`, `nvim-subagents` in `~/.agents/skills`; `nvim-subagents` makes an orchestrating agent dispatch tasks as Neovim CodeCompanion chats in workmux worktrees, through Agent Console (`~/Projects/agent-console`)'s API), the global rules, keybindings, themes, notification hooks (all four alert through `agent-notify`; OpenCode through its tracked `plugins/agent-notify` TUI plugin) and the list of plugins to enable; these steps add what is not in the repo. Nothing is linked automatically after that: rerun `agent-skills-link` whenever you add or remove a skill. All four get the same MCP servers (Context7, Playwright with your installed Chrome, Photopea, DaVinci Resolve); OpenCode, agy and Codex read them from the repo; Claude, Resolve's Python env and the Photopea service need step 5.
 
 ```bash
 # 1. log in to each agent
@@ -199,13 +199,16 @@ agent-skills-link
 
 # 5. MCP: Resolve's Python env in ~/.local/share/davinci-resolve-mcp (writes no agent configs),
 #    then the servers for Claude, which keeps them in ~/.claude.json (not in the repo)
-#    (Playwright and Photopea MCP are pinned to one version in all four configs; bump them in all four on purpose)
+#    (Playwright MCP is pinned to one version in all four configs; bump it in all four on purpose)
 #    Before Resolve is installed, setup ends with "Setup incomplete": fine, the server works once it is.
 #    Any `npx davinci-resolve-mcp` command, even --help, first updates an older install to the newest version
 npx davinci-resolve-mcp setup --clients manual --update-policy never
+#    Photopea: one server for all four agents and the Photopea window, run by a user service
+npm install --prefix ~/.local/share/photopea-mcp photopea-mcp-server@0.2.1
+systemctl --user daemon-reload && systemctl --user enable --now photopea
 claude mcp add -s user -t http context7 https://mcp.context7.com/mcp
 claude mcp add -s user playwright -- npx -y @playwright/mcp@0.0.86
-claude mcp add -s user photopea -- npx -y photopea-mcp-server@0.2.1
+claude mcp add -s user -t http photopea http://127.0.0.1:4118/mcp
 claude mcp add -s user davinci-resolve -e RESOLVE_SCRIPT_API=/opt/resolve/Developer/Scripting \
   -e RESOLVE_SCRIPT_LIB=/opt/resolve/libs/Fusion/fusionscript.so -e PYTHONPATH=/opt/resolve/Developer/Scripting/Modules \
   -- sh -c 'exec "$HOME/.local/share/davinci-resolve-mcp/venv/bin/python" "$HOME/.local/share/davinci-resolve-mcp/src/server.py"'
@@ -387,17 +390,24 @@ Before importing media, run `.local/bin/to_resolve [-d]` to stream-copy video an
 
 ### Photo editing (Photopea)
 
-All four agents can edit photos in [Photopea](https://www.photopea.com) through [photopea-mcp-server](https://github.com/attalla1/photopea-mcp-server), a community project. The server is set up with the other MCP servers (AI agents, step 5); it needs only Node and a browser, no account. Photopea opens in your default browser the first time the agent uses it, and you and the agent work in that same tab.
+It works like Resolve: open **Photopea** from the app menu, open a photo with File → Open, edit as long as you like, and start any agent when you want help. It works in the window you have open, on the photo in front, with your layers. No Photopea account is needed, but it is the website in its own window, so it needs internet.
 
-1. Ask for a base edit: "Open `~/Pictures/x.jpg` in Photopea. Fix the light and color using only adjustment layers, show me a preview, then stop. Don't export."
-2. Tweak it yourself in the tab: double-click an adjustment layer's icon to change it, lower its opacity, paint on its mask, retouch by hand.
-3. Hand it back: "I changed the layers. Look at the preview, keep my changes, and save `x-edit.psd` and `x-edit.jpg` in `~/Pictures/edited`."
+The app installed from photopea.com can't be used for this: agents can't see it. Save what's open there as a PSD, open that here, and uninstall it.
 
-- Closing or refreshing the tab loses unsaved work, so have the agent save a PSD before you take a break.
-- Exports overwrite a file with the same name without asking: always export to another folder or name, never over the original.
-- The agent can add brightness/contrast, hue/saturation and levels as adjustment layers. Its curves and filters change the layer's pixels, so ask it to duplicate the layer first.
+- "Look at the photo I have open in Photopea and fix the light and color. Use only adjustment layers and keep mine."
+- "I changed the layers. Look again, keep my changes, and save `x-edit.psd` and `x-edit.jpg` in `~/Pictures/edited`."
+- "Open `~/Pictures/x.jpg` in Photopea" opens the window too, if there is none.
+
+Things to know:
+
+- Closing or refreshing the window loses unsaved work. Save a PSD first (File → Save as PSD, or ask the agent).
+- The agents' exports overwrite a file with the same name without asking: have them save under another name or folder, never over the original.
+- All agents share the one window, so let one of them edit at a time.
+- Agents can add brightness/contrast, hue/saturation and levels as adjustment layers. Their curves and filters change the layer's pixels, so ask them to duplicate the layer first.
 - For a batch that resizes, the script must give both width and height; with only one, Photopea hangs until the 30 s timeout.
 - Previews go to the agent's AI provider.
+
+How it's made: the user service `photopea` runs `.local/bin/photopea serve`, which shares one [photopea-mcp-server](https://github.com/attalla1/photopea-mcp-server) (a community project) at `http://127.0.0.1:4118` between the window and all four agents. It is installed in AI agents, step 5. If something is off: `systemctl --user restart photopea` (an open window reconnects by itself within 10 seconds and keeps its photo) and `journalctl --user -u photopea`. To update the server, change its version in step 5, run that `npm install` line, restart the service and run `tests/photopea.sh`.
 
 ### Manim
 
@@ -434,4 +444,4 @@ source .venv/bin/activate.fish
 
 ## 7. Tests
 
-Run `tests/trash.sh`, `tests/to_resolve.sh`, `tests/godot-nvim.sh`, `tests/laptop-kbd.sh`, `tests/hotspot.sh`, `tests/vscode-task-gen.sh`, `tests/pre-commit.sh`, `tests/agent-skills-link.sh`, `tests/agent-notify.sh`, `tests/scrollback.sh`, `tests/sesh-term.sh`, `tests/whisper-cli.sh` and `tests/workmux-popups.sh` from the repo root. The plugins in their own repos (codecompanion-agents.nvim, action-history.yazi, sys-clipboard.yazi) carry their own tests.
+Run `tests/trash.sh`, `tests/to_resolve.sh`, `tests/godot-nvim.sh`, `tests/laptop-kbd.sh`, `tests/hotspot.sh`, `tests/photopea.sh`, `tests/vscode-task-gen.sh`, `tests/pre-commit.sh`, `tests/agent-skills-link.sh`, `tests/agent-notify.sh`, `tests/scrollback.sh`, `tests/sesh-term.sh`, `tests/whisper-cli.sh` and `tests/workmux-popups.sh` from the repo root. The plugins in their own repos (codecompanion-agents.nvim, action-history.yazi, sys-clipboard.yazi) carry their own tests.
