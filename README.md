@@ -159,7 +159,7 @@ git clone https://github.com/tmux-plugins/tpm ~/.tmux/plugins/tpm
 
 ### AI agents: OpenCode, Claude Code, Antigravity (`agy`) & Codex
 
-On a new machine, after stow (§3), run these once and in this order, in `bash` (type `bash` first: fish can't run the `for` loop in step 4). Stow alone already gives every agent your own skills (`/push`, `socratic-tutor`, `nvim-subagents` in `~/.agents/skills`; `nvim-subagents` makes an orchestrating agent dispatch tasks as Neovim CodeCompanion chats in workmux worktrees, through Agent Console (`~/Projects/agent-console`)'s API), the global rules, keybindings, themes, notification hooks (all four alert through `agent-notify`; OpenCode through its tracked `plugins/agent-notify` TUI plugin) and the list of plugins to enable; these steps add what is not in the repo. Nothing is linked automatically after that: rerun `agent-skills-link` whenever you add or remove a skill. All four get the same MCP servers (Context7, Playwright with your installed Chrome, DaVinci Resolve); OpenCode, agy and Codex read them from the repo, Claude and Resolve's Python env need step 5.
+On a new machine, after stow (§3), run these once and in this order, in `bash` (type `bash` first: fish can't run the `for` loop in step 4). Stow alone already gives every agent your own skills (`/push`, `socratic-tutor`, `nvim-subagents` in `~/.agents/skills`; `nvim-subagents` makes an orchestrating agent dispatch tasks as Neovim CodeCompanion chats in workmux worktrees, through Agent Console (`~/Projects/agent-console`)'s API), the global rules, keybindings, themes, notification hooks (all four alert through `agent-notify`; OpenCode through its tracked `plugins/agent-notify` TUI plugin) and the list of plugins to enable; these steps add what is not in the repo. Nothing is linked automatically after that: rerun `agent-skills-link` whenever you add or remove a skill. All four get the same MCP servers (Context7, Playwright with your installed Chrome, Photopea, DaVinci Resolve); OpenCode, agy and Codex read them from the repo, Claude and Resolve's Python env need step 5.
 
 ```bash
 # 1. log in to each agent
@@ -199,24 +199,25 @@ agent-skills-link
 
 # 5. MCP: Resolve's Python env in ~/.local/share/davinci-resolve-mcp (writes no agent configs),
 #    then the servers for Claude, which keeps them in ~/.claude.json (not in the repo)
-#    (Playwright MCP is pinned to one version in all four configs; bump it in all four on purpose)
+#    (Playwright and Photopea MCP are pinned to one version in all four configs; bump them in all four on purpose)
 #    Before Resolve is installed, setup ends with "Setup incomplete": fine, the server works once it is.
 #    Any `npx davinci-resolve-mcp` command, even --help, first updates an older install to the newest version
 npx davinci-resolve-mcp setup --clients manual --update-policy never
 claude mcp add -s user -t http context7 https://mcp.context7.com/mcp
 claude mcp add -s user playwright -- npx -y @playwright/mcp@0.0.86
+claude mcp add -s user photopea -- npx -y photopea-mcp-server@0.2.1
 claude mcp add -s user davinci-resolve -e RESOLVE_SCRIPT_API=/opt/resolve/Developer/Scripting \
   -e RESOLVE_SCRIPT_LIB=/opt/resolve/libs/Fusion/fusionscript.so -e PYTHONPATH=/opt/resolve/Developer/Scripting/Modules \
   -- sh -c 'exec "$HOME/.local/share/davinci-resolve-mcp/venv/bin/python" "$HOME/.local/share/davinci-resolve-mcp/src/server.py"'
 
-# 6. check: each lists context7, playwright and davinci-resolve (OpenCode says "No MCP servers
+# 6. check: each lists context7, playwright, photopea and davinci-resolve (OpenCode says "No MCP servers
 #    configured" the first time, while it starts them: run it again); in agy, type /mcp
 cd ~/dotfiles && claude mcp list; codex mcp list; opencode mcp list
 #    and each lists superpowers and ponytail
 claude plugin list; codex plugin list | grep installed; opencode plugin list; agy plugin list
 ```
 
-If Claude loses its MCP servers (`~/.claude.json` was reset or recreated), run the three `claude mcp add` commands of step 5 again and restart Claude.
+If Claude loses its MCP servers (`~/.claude.json` was reset or recreated), run the four `claude mcp add` commands of step 5 again and restart Claude.
 
 Then:
 
@@ -383,6 +384,20 @@ sudo perl -0777 -pi -e 's/(\x40\x84\xED)\x74(.\xBF\x16\x00\x00\x00\xBE.\x01\x00\
 The Resolve MCP server is set up with the other agents' MCP servers (AI agents, step 5). Agents reach Resolve only while it is open with Preferences → System → General → **External scripting using: Local**.
 
 Before importing media, run `.local/bin/to_resolve [-d]` to stream-copy video and convert any audio Resolve can't decode (AAC, Opus, Vorbis, MP3…) to PCM (`.mov`, `.mkv` for AV1/VP9 video, `.wav` for audio-only; files already PCM are skipped). It works on the whole current folder; it refuses a filename argument and skips symlinks so their targets stay untouched. It never replaces an existing file: when `name.mov` already exists (an earlier conversion, or your own master such as a ProRes export), `name.mp4` is skipped; move the old file away to convert again. A file with an audio track ffmpeg can't decode is skipped (exit 1) when converting would replace or delete the original, since that track would be lost. The same goes for a file with data tracks (GoPro telemetry, Apple metadata), a phone's own tags (Apple: GPS position, camera model; Android: camera model, slow-motion or time-lapse frame rate; an `.mkv` keeps them) or cover art, which aren't copied, and for an audio file with chapters (a `.wav` can't hold them); a video's chapters and a camera's timecode track are kept. The recording date stored in a video and the file's modified date are kept too. Holes in converted audio (dropped packets in a stream capture or screen recording) are filled with silence, so the sound after them stays in sync to within about 0.1 s; sound whose timestamps jump back by more than that is cut by the overlap, for the same reason. A `.wav` over 4 GB is written as RF64, the large-file form of `.wav`; an `.aiff` has no such form, so one that would pass 4 GB is skipped (exit 1) and left as it was. A file that hits a read or decoding error (a failing card, a damaged file) isn't converted either (exit 1, original kept): copy it again, or convert a damaged one by hand. A half-copied `.mp4` or `.mov` is kept too, but one with its index at the end is only reported as `no audio to convert` (exit 0). A half-copied `.mkv`, `.ts`, `.avi`, `.mp3` or `.opus` can't be told from a short one, so what is there gets converted, and `-d` then deletes it.
+
+### Photo editing (Photopea)
+
+All four agents can edit photos in [Photopea](https://www.photopea.com) through [photopea-mcp-server](https://github.com/attalla1/photopea-mcp-server), a community project. The server is set up with the other MCP servers (AI agents, step 5); it needs only Node and a browser, no account. Photopea opens in your default browser the first time the agent uses it, and you and the agent work in that same tab.
+
+1. Ask for a base edit: "Open `~/Pictures/x.jpg` in Photopea. Fix the light and color using only adjustment layers, show me a preview, then stop. Don't export."
+2. Tweak it yourself in the tab: double-click an adjustment layer's icon to change it, lower its opacity, paint on its mask, retouch by hand.
+3. Hand it back: "I changed the layers. Look at the preview, keep my changes, and save `x-edit.psd` and `x-edit.jpg` in `~/Pictures/edited`."
+
+- Closing or refreshing the tab loses unsaved work, so have the agent save a PSD before you take a break.
+- Exports overwrite a file with the same name without asking: always export to another folder or name, never over the original.
+- The agent can add brightness/contrast, hue/saturation and levels as adjustment layers. Its curves and filters change the layer's pixels, so ask it to duplicate the layer first.
+- For a batch that resizes, the script must give both width and height; with only one, Photopea hangs until the 30 s timeout.
+- Previews go to the agent's AI provider.
 
 ### Manim
 

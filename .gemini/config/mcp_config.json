@@ -17,6 +17,14 @@
         "RESOLVE_SCRIPT_LIB": "/opt/resolve/libs/Fusion/fusionscript.so"
       }
     },
+    "photopea": {
+      "args": [
+        "-y",
+        "photopea-mcp-server@0.2.1"
+      ],
+      "command": "npx",
+      "disabled": false
+    },
     "playwright": {
       "args": [
         "-y",

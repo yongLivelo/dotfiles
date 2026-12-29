@@ -36,7 +36,7 @@ enabled = true
 [plugins."superpowers@superpowers-dev"]
 enabled = true
 
-# MCP servers, the same three as the other agents. Resolve's Python env comes from
+# MCP servers, the same four as the other agents. Resolve's Python env comes from
 # `npx davinci-resolve-mcp setup --clients manual` (README); sh expands $HOME.
 [mcp_servers.context7]
 url = "https://mcp.context7.com/mcp"
@@ -44,6 +44,10 @@ url = "https://mcp.context7.com/mcp"
 [mcp_servers.playwright]
 command = "npx"
 args = ["-y", "@playwright/mcp@0.0.86"]
+
+[mcp_servers.photopea]
+command = "npx"
+args = ["-y", "photopea-mcp-server@0.2.1"]
 
 [mcp_servers.davinci-resolve]
 command = "sh"
