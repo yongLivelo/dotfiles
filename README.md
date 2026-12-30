@@ -444,4 +444,4 @@ source .venv/bin/activate.fish
 
 ## 7. Tests
 
-Run `tests/trash.sh`, `tests/to_resolve.sh`, `tests/godot-nvim.sh`, `tests/laptop-kbd.sh`, `tests/hotspot.sh`, `tests/photopea.sh`, `tests/vscode-task-gen.sh`, `tests/pre-commit.sh`, `tests/agent-skills-link.sh`, `tests/agent-notify.sh`, `tests/scrollback.sh`, `tests/sesh-term.sh`, `tests/whisper-cli.sh` and `tests/workmux-popups.sh` from the repo root. The plugins in their own repos (codecompanion-agents.nvim, action-history.yazi, sys-clipboard.yazi) carry their own tests.
+Run `tests/trash.sh`, `tests/to_resolve.sh`, `tests/godot-nvim.sh`, `tests/laptop-kbd.sh`, `tests/hotspot.sh`, `tests/photopea.sh`, `tests/vscode-task-gen.sh`, `tests/pre-commit.sh`, `tests/agent-skills-link.sh`, `tests/agent-notify.sh`, `tests/scrollback.sh`, `tests/sesh-term.sh`, `tests/whisper-cli.sh`, `tests/workmux-popups.sh` and `tests/zoxide-add.sh` from the repo root. The plugins in their own repos (codecompanion-agents.nvim, action-history.yazi, sys-clipboard.yazi) carry their own tests.
