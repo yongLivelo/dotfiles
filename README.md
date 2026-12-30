@@ -250,7 +250,7 @@ Agent Console: at the desk, ignore it. Before leaving, start the long tasks (ste
 
 ### Yazi
 
-`action-history.yazi` and `sys-clipboard.yazi` are my plugins in their own repos ([action-history.yazi](https://github.com/yongLivelo/action-history.yazi), [sys-clipboard.yazi](https://github.com/yongLivelo/sys-clipboard.yazi)); after stow, install them from the tracked `package.toml`:
+The plugins `action-history.yazi`, `sys-clipboard.yazi` and `zoxide-add.yazi` live here in `.config/yazi/plugins/` and are stowed. Only `compress.yazi` comes from the tracked `package.toml`; after stow, install it:
 
 ```bash
 ya pkg install
@@ -431,7 +431,7 @@ source .venv/bin/activate.fish
 1. Install OS defaults, timezone & NTP (§1).
 2. Install packages via `pacman` and `yay` (§2).
 3. Stow dotfiles: `cd ~/dotfiles && stow --no-folding .` (§3).
-4. Run standalone installers (oh-my-posh, workmux, ACP adapters) and set `chsh -s /usr/bin/fish` (§2, §4); `ya pkg install` for the yazi plugins (§5 "Yazi").
+4. Run standalone installers (oh-my-posh, workmux, ACP adapters) and set `chsh -s /usr/bin/fish` (§2, §4); `ya pkg install` for yazi's `compress` plugin (§5 "Yazi").
 5. Clone TPM and press `C-a I` in tmux (§4).
 6. Log in to Firefox sync, then import every file in `others/` (Vimium C settings, wallpapers, …) (§5 "Files in `others/`").
 7. Set up the AI agents in order: log in, third-party skills + `agent-skills-link`, plugins (+ Codex `/hooks`), `workmux setup`, MCP servers, then the check in step 6 (§5 "AI agents").
@@ -444,4 +444,4 @@ source .venv/bin/activate.fish
 
 ## 7. Tests
 
-Run `tests/trash.sh`, `tests/to_resolve.sh`, `tests/godot-nvim.sh`, `tests/laptop-kbd.sh`, `tests/hotspot.sh`, `tests/photopea.sh`, `tests/vscode-task-gen.sh`, `tests/pre-commit.sh`, `tests/agent-skills-link.sh`, `tests/agent-notify.sh`, `tests/scrollback.sh`, `tests/sesh-term.sh`, `tests/whisper-cli.sh`, `tests/workmux-popups.sh` and `tests/zoxide-add.sh` from the repo root. The plugins in their own repos (codecompanion-agents.nvim, action-history.yazi, sys-clipboard.yazi) carry their own tests.
+Run `tests/trash.sh`, `tests/to_resolve.sh`, `tests/godot-nvim.sh`, `tests/laptop-kbd.sh`, `tests/hotspot.sh`, `tests/photopea.sh`, `tests/vscode-task-gen.sh`, `tests/pre-commit.sh`, `tests/agent-skills-link.sh`, `tests/agent-notify.sh`, `tests/scrollback.sh`, `tests/sesh-term.sh`, `tests/whisper-cli.sh`, `tests/workmux-popups.sh` and `tests/zoxide-add.sh` from the repo root. The yazi plugins carry their own: run `lua tests/main.lua` in `.config/yazi/plugins/action-history.yazi` and in `.config/yazi/plugins/sys-clipboard.yazi`. codecompanion-agents.nvim has its tests in its own repo.

@@ -3,7 +3,5 @@
 .env
 .env.*
 
-# installed by ya pkg from .config/yazi/package.toml (code lives in its own repo)
-.config/yazi/plugins/action-history.yazi/
-.config/yazi/plugins/sys-clipboard.yazi/
+# installed by ya pkg from .config/yazi/package.toml
 .config/yazi/plugins/compress.yazi/

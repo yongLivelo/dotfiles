@@ -16,11 +16,7 @@ Synchronize files between the Yazi file manager and your system clipboard. Suppo
 
 ## Installation
 
-A modified copy of [XYenon/clipboard.yazi](https://github.com/XYenon/clipboard.yazi), renamed `sys-clipboard` (`ya pkg add XYenon/clipboard` would install upstream without the changes below):
-
-```sh
-ya pkg add yongLivelo/sys-clipboard
-```
+A modified copy of [XYenon/clipboard.yazi](https://github.com/XYenon/clipboard.yazi), renamed `sys-clipboard` (`ya pkg add XYenon/clipboard` would install upstream without the changes below). It is part of my dotfiles and stowed with them.
 
 `~/.config/yazi/keymap.toml`:
 
@@ -52,7 +48,7 @@ desc = "Paste yanked system clipboard files"
 - A file or folder replaced by "overwrite" goes to the trash as `name.yazi-overwrite-bak` (a very long name is cut to fit; `gio trash`) instead of being deleted; if trashing fails (no trash on that drive) it is kept next to the copy with a warning; the paste still counts as done. Until the new copy is whole, the old file stays where it is under its own name.
 - Quitting Yazi (it asks about unfinished tasks, then waits about 5 seconds) or closing its terminal during a paste loses no file. A copy that isn't done by then is still finished in the background if it replaces nothing; if it would replace a file, it is dropped and the old file stays. The items after it are not pasted, and `u` doesn't know about that paste.
 - A power cut or `kill -9` on the copy itself can leave `name.yazi-paste-…`, an unfinished copy you can delete. In the instant when the two files swap names, it can leave the old file as `name.yazi-overwrite-bak` in the same folder: rename it back.
-- Every paste is recorded for [action-history.yazi](https://github.com/yongLivelo/action-history.yazi), so `u` undoes it; after an overwrite, `u` also puts the replaced file back from the trash. It is optional: without it installed, pastes are simply not recorded. A paste with a name that has a line break or tab, or isn't valid UTF-8, is not recorded either, with a warning.
+- Every paste is recorded for [action-history.yazi](../action-history.yazi), so `u` undoes it; after an overwrite, `u` also puts the replaced file back from the trash. It is optional: without it installed, pastes are simply not recorded. A paste with a name that has a line break or tab, or isn't valid UTF-8, is not recorded either, with a warning.
 - Messages and the conflict question show a name that isn't valid UTF-8 with `?` for its non-ASCII bytes (Yazi shows nothing otherwise).
 
 ## Troubleshooting

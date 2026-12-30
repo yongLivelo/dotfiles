@@ -4,9 +4,7 @@ Unified undo/redo for [Yazi](https://yazi-rs.github.io): create (also bulk creat
 
 ## Install
 
-```sh
-ya pkg add yongLivelo/action-history
-```
+It is part of my dotfiles and stowed with them.
 
 `~/.config/yazi/init.lua`:
 
@@ -70,7 +68,7 @@ Needs `setsid` and `findmnt` (util-linux), and `gio` (glib2) for trashing. Optio
 - A cut and paste to another drive that couldn't delete an original (a folder you can't write to) is undone as a paste: `u` trashes the copy and leaves the original (a folder whose original was partly deleted is left alone, and its entry dropped). If the original doesn't hold the same as the copy any more, the copy may be the only one: `u` then moves it back instead, and says so if the old name is taken. Files of the same cut that did move are a separate entry, undone first.
 - All Yazi windows share one history: `$XDG_STATE_HOME/yazi-action-history/history.json` (100 entries).
 - On drives where `gio` won't trash (like `/tmp`), undo uses that drive's own `.Trash-<uid>`, as Yazi's `d` does.
-- Pastes recorded by [sys-clipboard.yazi](https://github.com/yongLivelo/sys-clipboard.yazi) are undone too: `u` trashes the pasted copy and puts an overwritten file back.
+- Pastes recorded by [sys-clipboard.yazi](../sys-clipboard.yazi) are undone too: `u` trashes the pasted copy and puts an overwritten file back.
 
 The comments in `main.lua` cover the edge cases.
 

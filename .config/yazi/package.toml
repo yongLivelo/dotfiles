@@ -1,14 +1,4 @@
 [[plugin.deps]]
-use = "yongLivelo/sys-clipboard"
-rev = "0344a80"
-hash = "42c7ce19a426d4740beb0223c202bdcf"
-
-[[plugin.deps]]
-use = "yongLivelo/action-history"
-rev = "dcf5566"
-hash = "22acd2e995e347159a0e936418c1d29c"
-
-[[plugin.deps]]
 use = "KKV9/compress"
 rev = "80e5268"
 hash = "868db729374b97871bc30b96d0e9061f"
