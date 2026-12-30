@@ -29,6 +29,8 @@ fi
 if command -v stylua >/dev/null 2>&1; then
   while IFS= read -r file; do
     case "$file" in
+      # moved in from their own repos in their own format; stylua can't parse one and would rewrite the rest
+      .config/yazi/plugins/action-history.yazi/* | .config/yazi/plugins/sys-clipboard.yazi/*) ;;
       .config/nvim/*.lua | .config/yazi/*.lua)
         git show ":$file" | stylua --check --stdin-filepath "$file" - || {
           printf 'pre-commit: stylua formatting differs: %s\n' "$file" >&2
