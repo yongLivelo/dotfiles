@@ -729,7 +729,7 @@ check(nil, readf(work .. "/b/shot.png"), "frozen image read: no partial image le
 
 -- 26d) a clipboard image saved over a file: the old file goes to the trash; when the save fails it is
 -- put back
-local function paste_image_over(fake_timeout, replies)
+local function paste_image_over(fake_timeout, replies, limit)
   writef(work .. "/b/shot.png", "OLD")
   writef(work .. "/bin/timeout", "#!/bin/sh\n" .. fake_timeout .. "\n") -- stays executable
   notes, answers = {}, replies or { "shot.png", "o" }
@@ -737,7 +737,7 @@ local function paste_image_over(fake_timeout, replies)
   M.detect_clipboard_image = function()
     return "wayland", "image/png", "png"
   end
-  cmd_prefix = "PATH=" .. q(work .. "/bin") .. ":\"$PATH\" "
+  cmd_prefix = (limit or "") .. "PATH=" .. q(work .. "/bin") .. ":\"$PATH\" "
   M:paste_image(work .. "/b")
   cmd_prefix = nil
   M.detect_clipboard_image = real_detect
@@ -773,6 +773,13 @@ msg = paste_image_over("exit 0")
 check(true, msg:find("Image paste failed", 1, true) ~= nil, "empty image: error shown")
 check("OLD", readf(work .. "/b/shot.png"), "empty image: original restored")
 check(nil, readf(trashed), "empty image: original not trashed")
+-- a full drive: wl-paste writes through a `cat` of its own, whose failure it ignores (exit 0), so the cut-off image
+-- replaced the old one and was called saved. Here a file size limit is the full drive
+msg = paste_image_over("head -c 5000 /dev/zero | cat; exit 0", nil, "trap '' XFSZ; ulimit -f 1; ")
+check(true, msg:find("Image paste failed", 1, true) ~= nil, "image on a full drive: error shown")
+check("OLD", readf(work .. "/b/shot.png"), "image on a full drive: original kept")
+check(nil, readf(trashed), "image on a full drive: original not trashed")
+check(nil, ls(work .. "/b"):find("yazi-paste", 1, true), "image on a full drive: no partial image left")
 
 -- a failed save says why, not only "sh exited with code 1"
 sh("mkdir -p " .. q(work .. "/noimg") .. " && chmod 555 " .. q(work .. "/noimg"))

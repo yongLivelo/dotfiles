@@ -770,9 +770,11 @@ end
 ---@return string? err
 ---@return string? old
 function M:save_clipboard_image(backend, mime, dest, backup)
+	-- through a `cat` of our own: wl-paste exits 0 even when the drive is full and the image cut off
 	-- -s: a read that sends nothing but exits 0 is a failure too, not an empty image
 	-- exit with the read's own code: 124 means `timeout` cut off a frozen clipboard app
-	local cmd_str = to_the_end(WRITE_NEW .. BACKENDS[backend].image .. [[ > "$t" && [ -s "$t" ] || fail '' $?]] .. PLACE)
+	local cmd_str = to_the_end(WRITE_NEW .. "code=$({ { " .. BACKENDS[backend].image .. [[; echo $? >&3; } | cat > "$t" || echo 1 >&3; } 3>&1)
+[ "$code" = 0 ] && [ -s "$t" ] || { [ "$code" = 124 ] && fail '' 124; fail; }]] .. PLACE)
 	local out, err = self:run_command("sh", { "-c", cmd_str, "sh", mime, dest, beside(dest, 100, PART), backup or "" })
 	if err and err:find("exited with code 124%f[%D]") then
 		err = NO_ANSWER
