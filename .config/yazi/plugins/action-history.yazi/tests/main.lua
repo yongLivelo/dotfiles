@@ -647,6 +647,12 @@ ya.input = function() return "dd//f.txt", 1 end
 fresh_state({}, {})
 M:create()
 check(work .. "/nest/dd", (H.load_state()[1] or { paths = {} }).paths[1], "doubled slash: records the folder made")
+-- "gone/../f.txt" would make f.txt beside "gone", where undo wouldn't find it: refused, as touch does
+ya.input = function() return "gone/../f.txt", 1 end
+fresh_state({}, {})
+M:create()
+check(false, exists(work .. "/nest/f.txt") or exists(work .. "/nest/gone"), "create through a missing folder's ..: makes nothing")
+check(0, #H.load_state(), "create through a missing folder's ..: records nothing")
 -- the file can't be written: the folders made for it are removed again
 local real_write = fs.write
 fs.write = function() return false, "denied" end
@@ -1372,9 +1378,10 @@ check(nil, readf(md .. "/f"), "file paste, source gone: undone")
 -- 28) a cut whose original yazi couldn't delete is a copy: u trashes it and leaves the original, a file that did
 -- move goes back, and neither blocks the older entry
 local cut = work .. "/cut/"
-os.execute("mkdir -p " .. cut .. "a " .. cut .. "b && ln -s nowhere " .. cut .. "a/link")
+os.execute("mkdir -p " .. cut .. "a " .. cut .. "b && ln -s nowhere " .. cut .. "a/link && ln -s nowhere " .. cut .. "b/link")
 writef(cut .. "new", "R")
-for _, f in ipairs({ "a/kept", "b/kept", "b/link", "b/moved" }) do writef(cut .. f, f) end
+for _, f in ipairs({ "a/kept", "b/moved" }) do writef(cut .. f, f) end
+writef(cut .. "b/kept", "a/kept") -- a copy holds what its original does
 local function cut_items(...)
   local items = {}
   for i, n in ipairs({ ... }) do items[i] = { from = Url(cut .. "a/" .. n), to = Url(cut .. "b/" .. n) } end
@@ -1396,6 +1403,106 @@ subs.move({ items = { { from = Url(cut .. "alias/kept"), to = Url(cut .. "a/kept
 M:undo()
 check("a/kept", readf(cut .. "a/kept"), "cut and paste onto itself: the file stays")
 check(0, #H.load_state(), "cut and paste onto itself: dropped, so it doesn't block older entries")
+
+-- 28b) a file that is moved, its old name taken at once (by a program that makes it again, or by the next quick move):
+-- yazi's report finds both there, as for a cut that couldn't delete its original, but the "copy" is the only one
+for _, d in ipairs({ "", "/sub" }) do -- the file itself, then one in a moved folder
+  local from, to = cut .. "log" .. d, cut .. "b/log" .. d
+  os.execute("rm -rf " .. cut .. "log " .. cut .. "b/log && mkdir -p " .. from:match("^.*/") .. " " .. to:match("^.*/"))
+  writef(from, "NEW")
+  writef(to, "OLD")
+  reset()
+  subs.move({ items = { { from = Url(cut .. "log"), to = Url(cut .. "b/log") } } })
+  M:undo()
+  check("Target already exists: " .. cut .. "log (press again to drop it from history)", notes[1], "moved, old name taken: says so")
+  check("OLD NEW", tostring(readf(to)) .. " " .. tostring(readf(from)), "moved, old name taken: both stay")
+  os.execute("rm -r " .. cut .. "log")
+  M:undo()
+  check("OLD", readf(from), "moved, old name free again: the file goes back")
+  M:redo()
+  check("OLD", readf(to), "moved, old name free again: redone")
+end
+-- the same with links and folders: what was moved, what has its old name now ($1: the new place, $2: the old name)
+for what, make in pairs({
+  ["a link, now another link"] = 'ln -s one "$1"; ln -s two "$2"',
+  ["a link, now a link to it"] = 'ln -s one "$1"; ln -s "$1" "$2"',
+  ["a file, now a link to it"] = 'echo X >"$1"; ln -s "$1" "$2"',
+  ["a folder, now a link to it"] = 'mkdir "$1"; echo X >"$1/f"; ln -s "$1" "$2"',
+  ["a folder with a folder, now a link to that"] = 'mkdir -p "$1/d" "$2"; echo X >"$1/d/f"; ln -s "$1/d" "$2/d"',
+  ["a folder of links, now other links"] = 'mkdir "$1" "$2"; ln -s one "$1/l"; ln -s two "$2/l"',
+  ["an empty folder, now a file"] = 'mkdir "$1"; echo X >"$2"',
+}) do
+  local from, to = cut .. "log", cut .. "b/log"
+  os.execute("rm -rf " .. from .. " " .. to .. "; set -- " .. to .. " " .. from .. "; " .. make)
+  reset()
+  subs.move({ items = { { from = Url(from), to = Url(to) } } })
+  M:undo()
+  check("Target already exists: " .. from .. " (press again to drop it from history)", notes[1], "moved " .. what .. ": says so")
+  check(true, exists(to), "moved " .. what .. ": stays")
+end
+-- relative links in a folder yazi did copy: it writes them as absolute ones
+os.execute(("rm -rf %slog %sb/log; mkdir %slog %sb/log; ln -s ../x %slog/l; ln -s %slog/../x %sb/log/l"):gsub("%%s", cut))
+reset()
+subs.move({ items = { { from = Url(cut .. "log"), to = Url(cut .. "b/log") } } })
+M:undo()
+check(false, exists(cut .. "b/log"), "a cut that left a folder with a relative link: the copy is trashed")
+check(true, exists(cut .. "log/l"), "a cut that left a folder with a relative link: the original stays")
+os.execute("rm -r " .. cut .. "log")
+-- an ordinary paste is undone also when its original was changed since
+reset()
+writef(cut .. "changed", "NEW")
+subs.duplicate({ items = { { from = Url(cut .. "changed"), to = Url(cut .. "b/log") } } })
+subs.move({ items = { { from = Url(cut .. "changed"), to = Url(cut .. "b/log") } } })
+check(2, #H.load_state(), "a cut that left its original: not joined to a paste")
+table.remove(_G.plugin_state._undo_stack)
+H.save_state(_G.plugin_state._undo_stack, {})
+os.execute("rm -rf " .. cut .. "b/log")
+writef(cut .. "b/log", "OLD")
+M:undo()
+check(nil, readf(cut .. "b/log"), "paste, original changed since: undone")
+
+-- yazi reports the files of a cut from two folders mixed: undo still needs one mv for each folder
+local mixed = { items = {} }
+os.execute("mkdir -p " .. cut .. "m1 " .. cut .. "m2 " .. cut .. "m")
+for i = 1, 6 do
+  local dir = "m" .. (i % 2 + 1) .. "/"
+  mixed.items[i] = { from = Url(cut .. dir .. i), to = Url(cut .. "m/" .. i) }
+  writef(cut .. "m/" .. i, dir)
+end
+reset()
+subs.move(mixed)
+check(2, setsids(function() M:undo() end), "cut from two folders: one mv each")
+for i = 1, 6 do check("m" .. (i % 2 + 1) .. "/", readf(tostring(mixed.items[i].from)), "cut from two folders: file back") end
+
+-- 28c) a file moved on right after a move, in one report or in two that would join: one u for each move, or the
+-- second would find the file at neither place and leave it halfway
+local hop = work .. "/hop/"
+for _, what in ipairs({ "file", "folder" }) do
+  for _, last in ipairs({ "c/", "a/" }) do -- on to a third folder, or back
+    for _, reports in ipairs({ 1, 2 }) do
+      local name = ("two quick moves of a %s to %s, %d report(s): "):format(what, last, reports)
+      os.execute("rm -rf " .. hop .. " && mkdir -p " .. hop .. "a " .. hop .. "b " .. hop .. "c")
+      if what == "folder" then os.execute("mkdir " .. hop .. last .. "x") end
+      local function at(dir) return hop .. dir .. "x" .. (what == "folder" and "/in" or "") end
+      writef(at(last), "X")
+      reset()
+      local one, two = { from = Url(hop .. "a/x"), to = Url(hop .. "b/x") }, { from = Url(hop .. "b/x"), to = Url(hop .. last .. "x") }
+      if reports == 1 then
+        subs.move({ items = { one, two } })
+      else
+        subs.move({ items = { one } })
+        subs.move({ items = { two } })
+      end
+      M:undo()
+      check("X", readf(at("b/")), name .. "the first u takes the second move")
+      M:undo()
+      check("X", readf(at("a/")), name .. "the second u takes the first")
+      M:redo()
+      M:redo()
+      check("X", readf(at(last)), name .. "both redone")
+    end
+  end
+end
 
 -- 29) something in the way of an undo or redo: it says so, moves nothing and keeps the entry for when there is room.
 -- A second press in a row drops it, or it would block the older entries for good: room made in yazi (here with a

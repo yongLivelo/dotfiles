@@ -268,6 +268,28 @@ local function push_undo(state, entry)
 	end)
 end
 
+-- Is `path`, or a folder it is in, one of the paths in `set`?
+local function is_in(set, path)
+	while path and not set[path] do
+		path = path:match("^(.+)/[^/]+$")
+	end
+	return path ~= nil
+end
+
+-- Does an entry move on what `last` just moved? One undo of both would look for the file only at its last place
+local function moves_on(last, entry)
+	local placed = {}
+	for _, it in ipairs(last.items or {}) do
+		placed[it.to] = true
+	end
+	for _, it in ipairs(entry.items or {}) do
+		if is_in(placed, it.from) then
+			return true
+		end
+	end
+	return false
+end
+
 -- A trash, paste, move or delete reported by yazi, which reports a big one in groups about 0.5 s apart: a
 -- group soon after this window's last report joins its entry, so one undo takes all of them.
 -- Compared as a table, not by its text: an entry that was undone, or read back after another window's
@@ -278,8 +300,8 @@ local function push_report(state, entry)
 	local now = ya.time()
 	change(state, function()
 		local last = state._undo_stack[#state._undo_stack]
-		local joins = last and last == state._reported and last.kind == entry.kind and not last.try_at
-		if joins and now - state._reported_at < 0.7 then
+		local joins = last and last == state._reported and last.kind == entry.kind and last.cut == entry.cut and not last.try_at
+		if joins and now - state._reported_at < 0.7 and not moves_on(last, entry) then
 			for _, key in ipairs({ "items", "paths", "from" }) do
 				for _, it in ipairs(entry[key] or {}) do
 					table.insert(last[key], it)
@@ -1160,6 +1182,40 @@ local function trash_replaced(replaced)
 	return ok or err == GONE, err
 end
 
+-- copy, original, copy, original, ...: fails at a copy whose original is gone or something else. Never follows a link at
+-- the old name: it may lead to the copy itself. Yazi writes a relative link it copies as "<the original's folder>/<link>"
+local SAME_FILES = [[while [ $# -gt 0 ]; do
+	if [ -e "$1" ] || [ -L "$1" ]; then
+		find "$1" -exec sh -c 'to=$1; from=$2; shift 2
+			for f; do
+				g=$from${f#"$to"}
+				if [ -L "$f" ]; then
+					new=$(readlink -- "$f"); old=$(readlink -- "$g") && { [ "$new" = "$old" ] || [ "$new" = "${g%/*}/$old" ]; }
+				elif [ -L "$g" ]; then false
+				elif [ -d "$f" ]; then [ -d "$g" ]
+				else [ -f "$f" ] && [ -f "$g" ] && cmp -s -- "$f" "$g"
+				fi || exit 1
+			done' sh "$1" "$2" {} + || exit 1
+	fi
+	shift 2
+done]]
+
+-- A cut that seems to have left its originals (see the "move" event): is one of them something else than its copy now?
+-- Then the file was moved and another one has its old name since: the "copy" is the only one
+local function was_moved(entry)
+	for i = 1, #entry.from, 200 do
+		local files = {}
+		for j = i, math.min(i + 199, #entry.from) do
+			files[#files + 1] = entry.paths[j]
+			files[#files + 1] = entry.from[j]
+		end
+		if not run_cmd("sh", { "-c", SAME_FILES, "sh", table.unpack(files) }) then
+			return true
+		end
+	end
+	return false
+end
+
 -- half_done (undo and redo): called between the two halves of an overwriting paste (one side trashed, the other
 -- not back yet) to save entry.half. A retry then skips the first half: it would trash what already came back.
 local function undo_entry(entry, half_done)
@@ -1181,6 +1237,14 @@ local function undo_entry(entry, half_done)
 			local merged = check_merged(entry)
 			if merged then
 				return false, merged
+			end
+			if entry.cut and was_moved(entry) then
+				entry.kind, entry.items = "move", {}
+				for i, from in ipairs(entry.from) do
+					entry.items[i] = { from = from, to = entry.paths[i] }
+				end
+				entry.paths, entry.from, entry.cut = nil, nil, nil
+				return undo_entry(entry)
 			end
 			ok, err = trash_paths(entry.paths)
 		end
@@ -1298,7 +1362,7 @@ function M:setup()
 	ps.sub("move", function(body)
 		local items = body and body.items
 		if items and #items > 0 then
-			local list, copies, sources = {}, {}, {}
+			local steps, placed, by_dir, copies, sources = { {} }, {}, {}, {}, {}
 			for _, it in ipairs(items) do
 				local from, to = path_of(it.from), path_of(it.to)
 				-- yazi copied it to another drive but couldn't delete the original: a paste, not a move
@@ -1307,17 +1371,31 @@ function M:setup()
 					table.insert(copies, to)
 					table.insert(sources, from)
 				elseif from and to then
-					table.insert(list, { from = from, to = to })
+					-- moved on what this same report just moved: an entry of its own
+					if is_in(placed, from) then
+						steps[#steps + 1], placed, by_dir = {}, {}, {}
+					end
+					-- yazi mixes the files of several folders: side by side, move_all can share an mv for those of one
+					local dir = from:match("^.*/")
+					if not by_dir[dir] then
+						by_dir[dir] = {}
+						table.insert(steps[#steps], by_dir[dir])
+					end
+					table.insert(by_dir[dir], { from = from, to = to })
+					placed[to] = true
 				end
 			end
 			if #copies > 0 then
-				push_report(self, { kind = "paste", paths = copies, from = sources })
+				push_report(self, { kind = "paste", paths = copies, from = sources, cut = "1" })
 			end
-			table.sort(list, function(a, b)
-				return a.from < b.from
-			end)
-			if #list > 0 then
-				push_report(self, { kind = "move", items = list })
+			for _, step in ipairs(steps) do
+				local list = {}
+				for _, files in ipairs(step) do
+					table.move(files, 1, #files, #list + 1, list)
+				end
+				if #list > 0 then
+					push_report(self, { kind = "move", items = list })
+				end
 			end
 		end
 	end)
@@ -1390,6 +1468,10 @@ local function create_path(cwd, value)
 	local top = tostring(target)
 	local parent = top:match("^(.+)/[^/]+$")
 	while parent and not path_exists(parent) do
+		-- "new/../f" would make f beside "new", and only "new" would be recorded
+		if parent:sub(-3) == "/.." then
+			return nil, "Create failed: no such folder: " .. parent, "error"
+		end
 		top, parent = parent, parent:match("^(.+)/[^/]+$")
 	end
 
